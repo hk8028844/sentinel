@@ -1,1 +1,1 @@
-# Sentinal
+# Sentinel

@@ -73,3 +73,23 @@ def test_details_length_boundary():
     assert len(make(details="x" * 500).details) == 500
     with pytest.raises(ValueError):
         make(details="x" * 501)
+
+
+@pytest.mark.parametrize("ip", ["0.0.0.0", "10.0.90.2", "255.255.255.255"])
+def test_accepts_valid_ips(ip):
+    assert make(local_ip=ip).local_ip == ip
+
+
+@pytest.mark.parametrize("bad", [None, "-1.0.0.1", "1.2.3", "abc.def.ghi.jkl"])
+def test_rejects_more_bad_local_ips(bad):
+    with pytest.raises(ValueError):
+        make(local_ip=bad)
+
+
+def test_rejects_none_details():
+    with pytest.raises(ValueError):
+        make(details=None)
+
+
+def test_default_details_is_empty():
+    assert make().details == ""

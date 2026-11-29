@@ -1,3 +1,4 @@
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+dependencies = ["antlr4-python3-runtime==4.9.3"]

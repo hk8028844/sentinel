@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
+from sentinel.model.finding import FileFinding
 from sentinel.model.security_event import SecurityEvent
 
 SUCCESS_VALUES = ("TRUE", "FALSE", "UNKNOWN", "IN_PROGRESS")
@@ -21,6 +22,7 @@ class Observation:
       - last_action is None or a non-empty string (the label of the action that
         just finished, such as 'Analyse host_0').
       - events is a tuple of SecurityEvent, in the order they were reported.
+      - findings is a tuple of FileFinding, in the order they were reported.
       - messages is a tuple of tuples of exactly 8 bools (one 8-bit message each).
 
     A defender is busy exactly while its action is still running, which CybORG reports
@@ -34,6 +36,7 @@ class Observation:
     last_action: Optional[str] = None
     events: tuple[SecurityEvent, ...] = ()
     messages: tuple[tuple[bool, ...], ...] = ()
+    findings: tuple[FileFinding, ...] = ()
 
     def __post_init__(self) -> None:
         if isinstance(self.step, bool) or not isinstance(self.step, int) or self.step < 0:
@@ -48,6 +51,8 @@ class Observation:
             raise ValueError("last_action must be None or a non-empty string")
         if not isinstance(self.events, tuple) or not all(isinstance(e, SecurityEvent) for e in self.events):
             raise ValueError("events must be a tuple of SecurityEvent")
+        if not isinstance(self.findings, tuple) or not all(isinstance(f, FileFinding) for f in self.findings):
+            raise ValueError("findings must be a tuple of FileFinding")
         if not isinstance(self.messages, tuple) or not all(
             isinstance(m, tuple) and len(m) == MESSAGE_BITS and all(isinstance(b, bool) for b in m)
             for m in self.messages
@@ -62,6 +67,10 @@ class Observation:
     def events_on(self, host: str) -> tuple[SecurityEvent, ...]:
         """The events reported on one host, in order."""
         return tuple(e for e in self.events if e.host == host)
+
+    def findings_on(self, host: str) -> tuple[FileFinding, ...]:
+        """The files an Analyse found on one host, in order."""
+        return tuple(f for f in self.findings if f.host == host)
 
     def alert_hosts(self) -> tuple[str, ...]:
         """Names of hosts with at least one event, in order of first report, no repeats."""

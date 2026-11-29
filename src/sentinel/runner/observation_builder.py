@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Iterator, Optional
 
+from sentinel.model.finding import FileFinding
 from sentinel.model.mission_phase import mission_phase, phase_sizes
 from sentinel.model.observation import SUCCESS_VALUES, Observation
 from sentinel.model.security_event import SecurityEvent
@@ -65,6 +66,23 @@ def _events(raw: Mapping, step: int) -> Iterator[SecurityEvent]:
                 yield SecurityEvent(step=step, host=host, local_ip=host_ip, pid=pid)
 
 
+def _findings(raw: Mapping, step: int) -> Iterator[FileFinding]:
+    """Files listed under 'Files' in a host entry (what a finished Analyse returns)."""
+    for host, entry in raw.items():
+        if host in _NOT_HOSTS or not isinstance(entry, Mapping):
+            continue
+        for f in entry.get("Files") or ():
+            if not isinstance(f, Mapping) or not f.get("File Name"):
+                continue
+            yield FileFinding(
+                step=step,
+                host=host,
+                name=str(f["File Name"]),
+                path=str(f.get("Path", "")),
+                density=float(f.get("Density", 0.0)),
+            )
+
+
 class ObservationBuilder:
     """Builds Observations from the raw dictionaries that the CybORG wrapper returns.
 
@@ -84,6 +102,8 @@ class ObservationBuilder:
         - After that, every process or connection entry in the raw dictionary becomes one
           SecurityEvent, keyed by host name (IPs are not unique per host). Host entries
           without an IP address are skipped.
+        - A finished Analyse lists suspicious files under 'Files'. Each becomes one
+          FileFinding. A host entry with no IP can still hold findings.
         - A missing 'action', 'success' or 'message' key is allowed: CybORG leaves them out
           at reset and while a defender is busy.
 
@@ -101,5 +121,6 @@ class ObservationBuilder:
             success=_success_name(raw.get("success")),
             last_action=None if action is None else str(action),
             events=() if step == 0 else tuple(_events(raw, step)),
+            findings=() if step == 0 else tuple(_findings(raw, step)),
             messages=tuple(tuple(bool(b) for b in m) for m in (raw.get("message") or ())),
         )

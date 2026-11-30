@@ -1,0 +1,45 @@
+# Test design: equivalence partitions and boundary values
+
+Every class was written test-first (a commit of failing tests, then the implementation).
+For each input, the tests take one representative from each equivalence class and the
+values on either side of every boundary. Blackbox tests use only the public contract;
+whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the representation.
+
+| Class / function | Input | Partitions | Boundary values tested |
+|---|---|---|---|
+| `mission_phase(step, total)` | step | below 0 (invalid), phase 0, phase 1, phase 2, at or past total (invalid), bool (invalid) | -1, 0, 166, 167, 333, 334, 499, 500 (500 steps); 33/34, 66/67, 67/68, 99/100 (100 and 101 steps) |
+| `phase_sizes(total)` | total | below 3 (invalid), total % 3 == 0, 1, 2, bool (invalid) | 0, 1, 2, 3, 100, 101, 500, 501 |
+| `SecurityEvent` | step | negative (invalid), non-negative, bool (invalid) | -1, 0, True |
+| | host | empty or None (invalid), non-empty | "", None |
+| | IPv4 | wrong shape, octet out of range, leading zero, not a string, valid | "10.0.90", ".256", ".002", None, 0.0.0.0, 255.255.255.255 |
+| | port | below 0, in range, above 65535, bool, None (absent) | -1, 0, 65535, 65536, True |
+| | details | None (invalid), up to 500 characters, over 500 | length 500 and 501 |
+| | pid | negative, non-negative, string, float, bool | -1, 0, "12", 1.5, True |
+| `Action` | type | not an ActionType (invalid), no-target type, host type, traffic type | all 8 types |
+| | target / source | missing, empty, wrong type, valid, same subnet twice | None, "", 5 |
+| `FileFinding` | density | below 0, 0 to 1, above 1, string, None, bool | -0.1, 0, 1, 1.1 |
+| | step, host, name, path | negative or bool step; empty or non-string host and name; non-string path | -1, 1.5, True, "", None |
+| `Observation` | phase | outside 0..2, 0, 1, 2, bool, string | -1, 0, 2, 3, True |
+| | success | the 4 values, other text, None, wrong case | "", "MAYBE", "true" |
+| | events / findings / messages | tuple of the right element type, list (invalid), wrong element, message of 7 bits, 8 bits, non-bool bits | 7 and 8 bits, four messages |
+| `ObservationBuilder` | raw | mapping, not a mapping | None, [], "raw", 5 |
+| | success key | TRUE/FALSE/UNKNOWN/IN_PROGRESS as enum or string, missing, unknown | None, "MAYBE" |
+| | host entries | with IP, without IP, not a mapping, process without connections or PID, `Files` with and without a name | one event per connection, 12 events in the flood case |
+| | step, total_steps | inside the episode, -1, 500, float, string; total of 0, 2, -1, "500" | -1, 0, 499, 500 |
+| `ActionCatalog` | labels | empty, no Sleep, two Sleeps, unknown kind, only `[Invalid]` Sleep, valid | [], ["Monitor"], ["Sleep","Sleep"] |
+| | action | usable, `[Invalid]`, unknown host, unknown subnet | each of the 9 usable kinds |
+| `parse_label` | label | host, targetless, traffic, with `[Invalid]`, malformed | "", "   ", None, 5, "Analyse", "Analyse a b", "Sleep now" |
+| `Move` | index, flags | index negative, bool, non-int; replaced and skipped both true | -1, True, 1.5, "4" |
+| `Defender` | observation | idle (TRUE/FALSE/UNKNOWN), busy (IN_PROGRESS), other agent; policy returns usable, unusable, not an Action | the policy is asked 0 times when busy and once when idle |
+
+## Whitebox tests
+
+- `test_check_rep.py`: breaks the representation from inside and checks that every public
+  method of `ActionCatalog`, `Observation`, `Action`, `Defender` and `ObservationBuilder`
+  fails an assertion.
+- `test_rep_exposure.py`: no field holds mutable data; getters return tuples; a list passed
+  to a constructor is copied (`ActionCatalog`) or rejected (`Observation`); changing the raw
+  dictionary after `build` leaves the Observation unchanged.
+- `test_contracts.py`: every public function has Requires, Ensures, Args, Returns and
+  Raises where they apply, and every ADT documents its abstraction function, rep invariant
+  and exposure.

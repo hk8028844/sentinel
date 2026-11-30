@@ -1,0 +1,102 @@
+"""Checks that every public function and method carries a written contract.
+
+The brief asks for Javadoc-style specifications. In Python that means a docstring with
+Requires / Ensures lines (declarative pre- and postconditions) and Args / Returns /
+Raises sections wherever the function has parameters, returns a value or raises.
+"""
+
+import ast
+import inspect
+import textwrap
+
+import pytest
+
+import sentinel.model.action as action_mod
+import sentinel.model.finding as finding_mod
+import sentinel.model.mission_phase as phase_mod
+import sentinel.model.observation as observation_mod
+import sentinel.model.security_event as event_mod
+import sentinel.runner.action_catalog as catalog_mod
+import sentinel.runner.defender as defender_mod
+import sentinel.runner.observation_builder as builder_mod
+
+MODULES = [
+    action_mod, finding_mod, phase_mod, observation_mod, event_mod,
+    catalog_mod, defender_mod, builder_mod,
+]
+PUBLIC_DUNDERS = ("__init__", "__len__")
+
+
+def _unwrap(member):
+    if isinstance(member, property):
+        return member.fget
+    if isinstance(member, (staticmethod, classmethod)):
+        return member.__func__
+    return member
+
+
+def _own_source_file(fn, module):
+    try:
+        return inspect.getsourcefile(fn) == module.__file__
+    except TypeError:
+        return False
+
+
+def _collect():
+    found = []
+    for mod in MODULES:
+        for name, obj in vars(mod).items():
+            if name.startswith("_"):
+                continue
+            if inspect.isfunction(obj) and obj.__module__ == mod.__name__:
+                found.append((mod, f"{mod.__name__}.{name}", obj))
+            elif inspect.isclass(obj) and obj.__module__ == mod.__name__:
+                for mname, member in vars(obj).items():
+                    if mname.startswith("_") and mname not in PUBLIC_DUNDERS:
+                        continue
+                    fn = _unwrap(member)
+                    if inspect.isfunction(fn) and _own_source_file(fn, mod):
+                        found.append((mod, f"{mod.__name__}.{name}.{mname}", fn))
+    return found
+
+
+FUNCTIONS = _collect()
+
+
+def test_the_collector_finds_the_public_api():
+    names = {qualified for _, qualified, _ in FUNCTIONS}
+    assert len(FUNCTIONS) >= 25
+    assert "sentinel.runner.action_catalog.ActionCatalog.index_or_sleep" in names
+    assert "sentinel.runner.defender.Defender.choose" in names
+    assert "sentinel.model.mission_phase.mission_phase" in names
+
+
+@pytest.mark.parametrize("mod,qualified,fn", FUNCTIONS, ids=[q for _, q, _ in FUNCTIONS])
+def test_public_function_has_a_contract(mod, qualified, fn):
+    doc = inspect.getdoc(fn)
+    assert doc, f"{qualified} has no docstring"
+    assert "Requires:" in doc, f"{qualified} has no precondition (Requires:)"
+    assert "Ensures:" in doc, f"{qualified} has no postcondition (Ensures:)"
+    node = ast.parse(textwrap.dedent(inspect.getsource(fn))).body[0]
+    params = [a.arg for a in node.args.args + node.args.kwonlyargs if a.arg not in ("self", "cls")]
+    if params:
+        assert "Args:" in doc, f"{qualified} takes parameters but has no Args:"
+    if node.returns is not None and ast.unparse(node.returns) != "None":
+        assert "Returns:" in doc, f"{qualified} returns a value but has no Returns:"
+    if any(isinstance(n, ast.Raise) for n in ast.walk(node)):
+        assert "Raises:" in doc, f"{qualified} raises but has no Raises:"
+
+
+ADTS = [
+    action_mod.Action, finding_mod.FileFinding, observation_mod.Observation,
+    event_mod.SecurityEvent, catalog_mod.ActionCatalog, defender_mod.Defender,
+    defender_mod.Move, defender_mod.SleepPolicy, builder_mod.ObservationBuilder,
+]
+
+
+@pytest.mark.parametrize("cls", ADTS, ids=[c.__name__ for c in ADTS])
+def test_adt_documents_af_ri_and_exposure(cls):
+    doc = inspect.getdoc(cls)
+    assert "Abstraction function" in doc, f"{cls.__name__} has no abstraction function"
+    assert "Rep invariant" in doc, f"{cls.__name__} has no rep invariant"
+    assert "Representation exposure" in doc, f"{cls.__name__} has no exposure note"

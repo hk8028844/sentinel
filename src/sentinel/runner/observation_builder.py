@@ -86,13 +86,45 @@ def _findings(raw: Mapping, step: int) -> Iterator[FileFinding]:
 class ObservationBuilder:
     """Builds Observations from the raw dictionaries that the CybORG wrapper returns.
 
-    Pre: total_steps >= 3 (the episode length used to work out the mission phase).
+    Abstraction function:
+        AF(_total_steps) is a translator from CybORG's raw observation dictionaries to
+        Observations, for episodes that last _total_steps steps.
+
+    Rep invariant:
+      - _total_steps is an integer >= 3 (not a bool).
+
+    Representation exposure: none. The only state is one int. build() copies everything
+    it reads out of the raw dictionary into new immutable values (strings, ints, bools,
+    tuples), so changing the dictionary afterwards cannot change an Observation.
+
     The builder keeps no state between calls.
     """
 
     def __init__(self, total_steps: int = 500) -> None:
+        """Creates a builder for episodes of a given length.
+
+        Requires: total_steps is an integer >= 3 (the episode length used to work out
+        the mission phase).
+        Ensures: the builder satisfies the rep invariant.
+
+        Args:
+            total_steps: The episode length.
+
+        Raises:
+            ValueError: if total_steps is not an integer of at least 3.
+        """
         phase_sizes(total_steps)  # raises ValueError if total_steps is too small
         self._total_steps = total_steps
+        assert self._check_rep()
+
+    def _check_rep(self) -> bool:
+        """Asserts the rep invariant. Returns True so it can be used as assert self._check_rep()."""
+        assert (
+            isinstance(self._total_steps, int)
+            and not isinstance(self._total_steps, bool)
+            and self._total_steps >= 3
+        ), "total_steps must be an integer >= 3"
+        return True
 
     def build(self, raw: Mapping, agent: str, step: int) -> Observation:
         """The Observation for one defender after `step` environment steps (0 = right after reset).
@@ -107,14 +139,30 @@ class ObservationBuilder:
         - A missing 'action', 'success' or 'message' key is allowed: CybORG leaves them out
           at reset and while a defender is busy.
 
-        Raises ValueError if raw is not a mapping, the step is outside the episode, or the
-        data breaks an Observation invariant (for example a message that is not 8 bits).
+        Requires: raw is a mapping shaped like a CybORG observation, agent is a non-empty
+        string, 0 <= step < total_steps, and every message in raw is 8 bits.
+        Ensures: the result satisfies the Observation rep invariant; its phase is
+        mission_phase(step); it shares no mutable state with raw; raw is not changed.
+
+        Args:
+            raw: One agent's raw observation dictionary from the wrapper.
+            agent: The blue agent's name.
+            step: Environment steps done so far.
+
+        Returns:
+            The immutable Observation.
+
+        Raises:
+            ValueError: if raw is not a mapping, the step is outside the episode, or the
+                data breaks an Observation invariant (for example a message that is not
+                8 bits).
         """
+        assert self._check_rep()
         if not isinstance(raw, Mapping):
             raise ValueError("raw must be a mapping")
         phase = mission_phase(step, self._total_steps)
         action = raw.get("action")
-        return Observation(
+        result = Observation(
             step=step,
             agent=agent,
             phase=phase,
@@ -124,3 +172,6 @@ class ObservationBuilder:
             findings=() if step == 0 else tuple(_findings(raw, step)),
             messages=tuple(tuple(bool(b) for b in m) for m in (raw.get("message") or ())),
         )
+        assert result.phase == phase
+        assert self._check_rep()
+        return result

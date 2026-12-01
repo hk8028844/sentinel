@@ -276,3 +276,17 @@ def test_two_engines_do_not_share_marks(catalog):
     e1.decide(obs(step=1, success="TRUE", last_action=f"DeployDecoy {H0}"))
     assert e1.decide(obs(step=2)) == Action(ActionType.DEPLOY_DECOY, H1)
     assert e2.decide(obs(step=2)) == Action(ActionType.DEPLOY_DECOY, H0)
+
+
+def test_skips_host_with_unusable_action_and_picks_next_usable_host():
+    partial_catalog = ActionCatalog([
+        f"Analyse {H0}",
+        f"[Invalid] Remove {H0}",
+        f"Remove {H1}",
+        "Monitor",
+        "Sleep",
+    ])
+    eng = engine("rule remove_flagged: when flagged(host) do Remove(host);", partial_catalog)
+    act = eng.decide(obs(step=1, findings=(finding(H0, step=1), finding(H1, step=1))))
+    assert act == Action(ActionType.REMOVE, H1)
+

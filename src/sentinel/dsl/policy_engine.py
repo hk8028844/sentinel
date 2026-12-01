@@ -160,7 +160,9 @@ class PolicyEngine:
         """Asserts the rep invariant. Returns True so it can be used as assert self._check_rep()."""
         assert isinstance(self._policy, st.Policy), "policy must be a Policy"
         assert isinstance(self._catalog, ActionCatalog), "catalog must be an ActionCatalog"
-        assert isinstance(self._ttl, int) and self._ttl >= 1, "ttl must be an integer >= 1"
+        assert isinstance(self._ttl, int) and not isinstance(self._ttl, bool) and self._ttl >= 1, (
+            "ttl must be an integer >= 1"
+        )
         for host, marks in self._marks.items():
             assert isinstance(host, str) and marks <= set(st.MARKS), "bad marks"
         analysed = {h for h, marks in self._marks.items() if "analysed" in marks}
@@ -258,7 +260,8 @@ class PolicyEngine:
         if kind == ActionType.SLEEP:
             return Action(kind)
         if kind in _HOST_TYPES:
-            return Action(kind, host)
+            candidate = Action(kind, host)
+            return candidate if self._catalog.is_valid(candidate) else None
         if subnet is None:
             return None
         wanted_blocked = kind == ActionType.ALLOW_TRAFFIC

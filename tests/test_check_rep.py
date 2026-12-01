@@ -137,3 +137,37 @@ def test_check_rep_catches_a_broken_value_object(obj, field, value):
     hack(obj, field, value)
     with pytest.raises(AssertionError):
         obj._check_rep()
+
+
+# ---- DSL classes -----------------------------------------------------------------------------
+
+from sentinel.dsl.policy_engine import PolicyEngine  # noqa: E402
+from sentinel.dsl.policy_parser import ParseResult, PolicyIssue, PolicyParser  # noqa: E402
+from sentinel.dsl.syntax_tree import ActionSpec, PhaseIs  # noqa: E402
+
+
+def test_engine_decide_asserts_the_rep():
+    policy = PolicyParser().parse("rule r: when not alert() do Sleep;")
+    for field, value in [("_policy", None), ("_catalog", []), ("_ttl", 0), ("_marks", {"h": {"nope"}})]:
+        engine = PolicyEngine(policy, ActionCatalog(LABELS))
+        setattr(engine, field, value)
+        with pytest.raises(AssertionError):
+            engine.decide(Observation(step=1, agent=A, phase=0))
+
+
+def test_parse_result_ok_asserts_the_rep():
+    result = ParseResult(PolicyParser().parse("rule r: when not alert() do Sleep;"))
+    hack(result, "issues", ("x",))
+    with pytest.raises(AssertionError):
+        result.ok
+
+
+@pytest.mark.parametrize("obj,field,value", [
+    (PolicyIssue("syntax", 1, 0, "x"), "kind", "other"),
+    (ActionSpec("Sleep"), "target", "host"),
+    (PhaseIs(1), "phase", 9),
+])
+def test_check_rep_catches_a_broken_dsl_value_object(obj, field, value):
+    hack(obj, field, value)
+    with pytest.raises(AssertionError):
+        obj._check_rep()

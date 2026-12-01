@@ -7,8 +7,9 @@ Regenerate the parser after any change to `Sentinel.g4`:
 
     .\scripts\setup_antlr.ps1
 
-The tool and runtime must both be version 4.9.3. Generated files
-(SentinelLexer.py, SentinelParser.py, SentinelListener.py) are committed so that
+The tool and runtime must both be version 4.9.3. The script also generates a visitor,
+which `policy_parser.py` uses to build the syntax tree. Generated files
+(SentinelLexer.py, SentinelParser.py, SentinelListener.py, SentinelVisitor.py) are committed so that
 tests run without Java; .tokens and .interp files are ignored.
 
 ## Conventions

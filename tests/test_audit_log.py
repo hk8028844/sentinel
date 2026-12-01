@@ -185,6 +185,18 @@ def test_public_log_operations_check_the_representation(bad, operation):
             log.entries()
 
 
+@pytest.mark.parametrize("bad", [None, False, object()])
+@pytest.mark.parametrize("operation", ["record", "entries"])
+def test_public_log_operations_detect_a_broken_lock(bad, operation):
+    log = AuditLog()
+    log._lock = bad
+    with pytest.raises(AssertionError, match="lock"):
+        if operation == "record":
+            log.record(entry())
+        else:
+            log.entries()
+
+
 def test_same_decisions_produce_equal_logs():
     first = AuditLog()
     second = AuditLog()

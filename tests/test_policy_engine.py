@@ -167,11 +167,15 @@ def test_analyse_probe_matches_distinct_local_ports(catalog):
 def test_remove_flood_matches_connection_count_and_port(catalog):
     eng = engine("rule flood: when alert(host, connections > 5, port == 22) do Remove(host);", catalog)
     five = tuple(event(H0, lport=22, rport=50000 + i) for i in range(5))
+    five_plus_pid = five + (
+        SecurityEvent(step=1, host=H0, local_ip="10.0.26.10", pid=9583),
+    )
     six_wrong_port = tuple(event(H0, lport=80, rport=50000 + i) for i in range(6))
-    six_ssh = tuple(event(H0, lport=22, rport=50000 + i) for i in range(6))
+    six_identical_ssh = tuple(event(H0, lport=22, rport=56967) for _ in range(6))
     assert eng.decide(obs(events=five)) == Action(ActionType.SLEEP)
+    assert eng.decide(obs(events=five_plus_pid)) == Action(ActionType.SLEEP)
     assert eng.decide(obs(events=six_wrong_port)) == Action(ActionType.SLEEP)
-    assert eng.decide(obs(events=six_ssh)) == Action(ActionType.REMOVE, H0)
+    assert eng.decide(obs(events=six_identical_ssh)) == Action(ActionType.REMOVE, H0)
 
 
 def test_alert_has_pid_matches_only_events_with_pid(catalog):

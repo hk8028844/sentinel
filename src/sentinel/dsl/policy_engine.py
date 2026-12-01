@@ -95,13 +95,21 @@ class PolicyEngine:
         If there is none, the rule is treated as not applicable.
       - `flagged` is set only by Analyse findings (DR-08: alerts are only hints).
       - Marks change only when last_action finished with success == TRUE.
-      - alert(host, connections ...) counts distinct (local port, remote ip, remote port)
-        of that host's events; `ports` counts distinct local ports; `port == n` means some
+      - alert(host, connections ...) counts connection events on that host (excluding
+        PID-only entries); `ports` counts distinct local ports; `port == n` means some
         event has that local port.
     """
 
     def __init__(self, policy: st.Policy, catalog: ActionCatalog) -> None:
-        """Creates an engine.
+        """Creates an engine for one defender.
+
+        Requires: policy is a syntax_tree.Policy and catalog is an ActionCatalog.
+        Ensures: the engine satisfies the rep invariant and starts with empty marks and
+        no blocked sources.
+
+        Args:
+            policy: The parsed policy AST.
+            catalog: The defender's ActionCatalog.
 
         Raises:
             ValueError: if policy is not a syntax_tree.Policy or catalog is not an ActionCatalog.
@@ -148,6 +156,7 @@ class PolicyEngine:
         Raises:
             ValueError: if observation is not an Observation.
         """
+        assert self._check_rep()
         if not isinstance(observation, Observation):
             raise ValueError("observation must be an Observation")
         self._update_state(observation)
@@ -182,7 +191,8 @@ class PolicyEngine:
             if done.target == self._subnet and done.source in self._sources:
                 self._blocked.add(done.source)
         elif done.type == ActionType.ALLOW_TRAFFIC:
-            self._blocked.discard(done.source)
+            if done.target == self._subnet:
+                self._blocked.discard(done.source)
 
     # ---- rules -------------------------------------------------------------------
 
@@ -206,11 +216,15 @@ class PolicyEngine:
         if kind == ActionType.BLOCK_TRAFFIC:
             for source in self._sources:
                 if source not in self._blocked:
-                    return Action(kind, self._subnet, source)
+                    candidate = Action(kind, self._subnet, source)
+                    if self._catalog.is_valid(candidate):
+                        return candidate
             return None
         for source in self._sources:  # ALLOW_TRAFFIC
             if source in self._blocked:
-                return Action(kind, self._subnet, source)
+                candidate = Action(kind, self._subnet, source)
+                if self._catalog.is_valid(candidate):
+                    return candidate
         return None
 
     def _holds(self, cond: st.Condition, obs: Observation, host: Optional[str]) -> bool:
@@ -253,9 +267,12 @@ class PolicyEngine:
                     len({e.local_port for e in events if e.local_port is not None}), test.value
                 )
             else:  # connections
-                ok = _COMPARE[test.op](
-                    len({(e.local_port, e.remote_ip, e.remote_port) for e in events}), test.value
+                connections = sum(
+                    1
+                    for e in events
+                    if e.local_port is not None or e.remote_ip is not None or e.remote_port is not None
                 )
+                ok = _COMPARE[test.op](connections, test.value)
             if not ok:
                 return False
         return True

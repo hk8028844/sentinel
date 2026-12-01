@@ -31,6 +31,11 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
 | `parse_label` | label | host, targetless, traffic, with `[Invalid]`, malformed | "", "   ", None, 5, "Analyse", "Analyse a b", "Sleep now" |
 | `Move` | index, flags | index negative, bool, non-int; replaced and skipped both true | -1, True, 1.5, "4" |
 | `Defender` | observation | idle (TRUE/FALSE/UNKNOWN), busy (IN_PROGRESS), other agent; policy returns usable, unusable, not an Action | the policy is asked 0 times when busy and once when idle |
+| `AuditEntry` | step | negative, non-negative, bool, non-integer | -1, 0, True, False, 1.5, "0", None |
+| | agent / reason | text, empty, whitespace-only, non-string | "", whitespace, None, 5, [] |
+| | action / flags | valid Action, non-Action, broken Action; bool and non-bool flags; replaced, skipped, both | requested Analyse versus sent Sleep; skipped requires Sleep; traffic source subnets remain distinct |
+| `AuditLog.record` | entry | valid entry, repeated entry, non-entry | empty log, first entry, repeated entry, rejected argument leaves prior entries intact |
+| `AuditLog.entries` | snapshot | empty, populated, after another append, concurrent writers/readers | old snapshots stay unchanged; five writers record 50 entries each with no loss and preserve each writer's order |
 
 ## Whitebox tests
 
@@ -43,3 +48,8 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
 - `test_contracts.py`: every public function has Requires, Ensures, Args, Returns and
   Raises where they apply, and every ADT documents its abstraction function, rep invariant
   and exposure.
+- `test_audit_log.py`: corrupts entry fields, nested Actions, the lock and private storage
+  to check that invariant assertions fire. It also verifies immutable snapshots, equal
+  logs for equal recording sequences, and records decisions from the real Defender.
+- The contract checks include `AuditEntry` and `AuditLog`; the representation-exposure
+  checks include `AuditEntry` alongside the existing immutable value objects.

@@ -83,3 +83,15 @@ made. The reasoning is recorded in the `mission_phase.py` module docstring.
 - `pyproject.toml` had `dependencies` under `[tool.pytest.ini_options]` and no `[project]`
   table, so `pip install -e .` failed (found in review of the DSL branch).
 - `scripts/setup_antrl.ps1` was misspelled against the README (renamed).
+
+## AuditLog development: check a damaged lock before using it
+
+**Reproduce.** The whitebox test replaces `AuditLog._lock` with None, False or an
+unrelated object, then calls `record()` or `entries()`. The first implementation raised
+AttributeError instead of the invariant's AssertionError in all six cases.
+
+**Localize.** Both methods tried entering the lock before `_check_rep()` checked its type.
+
+**Fix and guard.** Assert the lock type before entering it, then check the complete
+representation while holding the lock. The six cases in
+`test_public_log_operations_detect_a_broken_lock` now pass.

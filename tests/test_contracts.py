@@ -11,8 +11,10 @@ import textwrap
 
 import pytest
 
+import sentinel.comm.message_codec as codec_mod
 import sentinel.model.action as action_mod
 import sentinel.model.finding as finding_mod
+import sentinel.model.message as message_mod
 import sentinel.model.mission_phase as phase_mod
 import sentinel.model.observation as observation_mod
 import sentinel.model.security_event as event_mod
@@ -22,7 +24,7 @@ import sentinel.runner.observation_builder as builder_mod
 
 MODULES = [
     action_mod, finding_mod, phase_mod, observation_mod, event_mod,
-    catalog_mod, defender_mod, builder_mod,
+    catalog_mod, defender_mod, builder_mod, message_mod, codec_mod,
 ]
 PUBLIC_DUNDERS = ("__init__", "__len__")
 
@@ -69,6 +71,8 @@ def test_the_collector_finds_the_public_api():
     assert "sentinel.runner.action_catalog.ActionCatalog.index_or_sleep" in names
     assert "sentinel.runner.defender.Defender.choose" in names
     assert "sentinel.model.mission_phase.mission_phase" in names
+    assert "sentinel.comm.message_codec.MessageCodec.encode" in names
+    assert "sentinel.comm.message_codec.MessageCodec.unpack" in names
 
 
 @pytest.mark.parametrize("mod,qualified,fn", FUNCTIONS, ids=[q for _, q, _ in FUNCTIONS])
@@ -91,6 +95,7 @@ ADTS = [
     action_mod.Action, finding_mod.FileFinding, observation_mod.Observation,
     event_mod.SecurityEvent, catalog_mod.ActionCatalog, defender_mod.Defender,
     defender_mod.Move, defender_mod.SleepPolicy, builder_mod.ObservationBuilder,
+    message_mod.Message, codec_mod.MessageCodec,
 ]
 
 

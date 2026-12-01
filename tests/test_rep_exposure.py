@@ -11,6 +11,7 @@ import pytest
 
 from sentinel.model.action import Action, ActionType
 from sentinel.model.finding import FileFinding
+from sentinel.model.message import Message
 from sentinel.model.observation import Observation
 from sentinel.model.security_event import SecurityEvent
 from sentinel.runner.action_catalog import ActionCatalog
@@ -32,6 +33,7 @@ VALUE_OBJECTS = [
     FINDING,
     OBS,
     Move(3, Action(ActionType.SLEEP)),
+    Message("blue_agent_0", BITS),
 ]
 
 

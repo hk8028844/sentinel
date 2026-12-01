@@ -11,6 +11,7 @@ ACTION_NAMES = ("Sleep",) + HOST_ACTIONS + SUBNET_ACTIONS
 MARKS = ("decoyed", "analysed", "flagged", "removed")
 FIELDS = ("connections", "port", "ports")
 OPS = (">=", "<=", "==", ">", "<")
+PHASES = (0, 1, 2)
 
 
 def _is_int(value: object) -> bool:
@@ -244,7 +245,7 @@ class PhaseIs(Condition):
         AF(phase) is true when the episode's mission phase equals `phase`.
 
     Rep invariant:
-      - phase is an integer >= 0 (not a bool).
+      - phase is 0, 1 or 2 (CybORG's numbering: Preplanning, MissionA, MissionB; not a bool).
 
     Representation exposure: none. Frozen dataclass holding only an integer.
     """
@@ -252,8 +253,8 @@ class PhaseIs(Condition):
     phase: int
 
     def _rep_error(self) -> Optional[str]:
-        if not _is_int(self.phase) or self.phase < 0:
-            return "phase must be an integer >= 0"
+        if not _is_int(self.phase) or self.phase not in PHASES:
+            return "phase must be 0, 1 or 2"
         return None
 
 
@@ -378,3 +379,66 @@ class Policy(_CheckedNode):
         if not isinstance(self.name, str):
             return "policy name must be a string"
         return None
+
+
+def condition_uses_host(cond: Condition) -> bool:
+    """True if the condition mentions the placeholder `host` anywhere in its tree.
+
+    The recursion follows the tree: a leaf answers directly (base case) and And, Or and
+    Not ask their children, which are strictly smaller subtrees. A finite tree has finite
+    depth, so every call terminates after at most one call per node.
+
+    Requires: cond is a Condition.
+    Ensures: the result is True exactly when some node in the tree is an alert(host...)
+    or a mark test (decoyed, analysed, flagged, removed). The tree is not changed.
+
+    Args:
+        cond: The root of the condition tree.
+
+    Returns:
+        Whether the condition needs `host` to be bound.
+
+    Raises:
+        ValueError: if cond is not a Condition.
+    """
+    if not isinstance(cond, Condition):
+        raise ValueError("cond must be a Condition")
+    if isinstance(cond, HasAlert):
+        return cond.host is not None
+    if isinstance(cond, HasMark):
+        return True
+    if isinstance(cond, (And, Or)):
+        return condition_uses_host(cond.left) or condition_uses_host(cond.right)
+    if isinstance(cond, Not):
+        return condition_uses_host(cond.inner)
+    return False
+
+
+def condition_uses_subnet(cond: Condition) -> bool:
+    """True if the condition mentions the placeholder `subnet` anywhere in its tree.
+
+    Recursive in the same way as condition_uses_host, so it terminates for the same reason:
+    each call moves to a strictly smaller subtree of a finite tree.
+
+    Requires: cond is a Condition.
+    Ensures: the result is True exactly when some node in the tree is flagged_count(subnet)
+    or blocked(subnet). The tree is not changed.
+
+    Args:
+        cond: The root of the condition tree.
+
+    Returns:
+        Whether the condition needs `subnet` to be bound.
+
+    Raises:
+        ValueError: if cond is not a Condition.
+    """
+    if not isinstance(cond, Condition):
+        raise ValueError("cond must be a Condition")
+    if isinstance(cond, (CountCompare, SubnetBlocked)):
+        return True
+    if isinstance(cond, (And, Or)):
+        return condition_uses_subnet(cond.left) or condition_uses_subnet(cond.right)
+    if isinstance(cond, Not):
+        return condition_uses_subnet(cond.inner)
+    return False

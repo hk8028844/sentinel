@@ -22,10 +22,10 @@ if (-not (Test-Path $Jar)) {
     Invoke-WebRequest -Uri $Url -OutFile $Jar
 }
 
-# 3. Generate the Python parser
+# 3. Generate the Python parser, lexer, listener and visitor
 Push-Location $GrammarDir
 try {
-    java -jar $Jar -Dlanguage=Python3 Sentinel.g4
+    java -jar $Jar -Dlanguage=Python3 -visitor Sentinel.g4
     Write-Host "Parser generated in $GrammarDir"
 } finally {
     Pop-Location

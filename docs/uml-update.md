@@ -63,7 +63,7 @@ classDiagram
         +sleep_index() int
         +valid_actions() tuple
     }
-    class Policy {
+    class DefenderPolicy {
         <<interface>>
         +decide(observation) Action
     }
@@ -88,9 +88,10 @@ classDiagram
     ObservationBuilder ..> SecurityEvent : creates
     ObservationBuilder ..> FileFinding : creates
     ActionCatalog o-- Action
-    Policy <|.. SleepPolicy
+    DefenderPolicy <|.. SleepPolicy
+    DefenderPolicy <|.. PolicyEngine
     Defender --> ActionCatalog
-    Defender --> Policy
+    Defender --> DefenderPolicy
     Defender ..> Observation : reads
     Defender ..> Move : creates
     Move --> Action
@@ -118,4 +119,75 @@ sequenceDiagram
         C-->>D: (index, replaced)
         D-->>R: Move(index, action, replaced)
     end
+```
+
+
+## DSL classes
+
+```mermaid
+classDiagram
+    class PolicyParser {
+        +parse_with_errors(text, name) ParseResult
+        +parse(text, name) Policy
+        +parse_file_with_errors(path) ParseResult
+        +parse_file(path) Policy
+    }
+    class AstBuilder {
+        <<SentinelVisitor>>
+        +visitRoot() tuple~Rule~
+        +visitPolicy() Rule
+        +visitCondition() Condition
+        +visitCondition_exp() Condition
+        +visitAction() ActionSpec
+    }
+    class ParseResult {
+        <<immutable>>
+        +policy Policy
+        +issues tuple~PolicyIssue~
+        +ok bool
+    }
+    class PolicyIssue {
+        <<immutable>>
+        +kind str
+        +line int
+        +column int
+        +message str
+    }
+    class Policy {
+        <<immutable>>
+        +rules tuple~Rule~
+        +name str
+    }
+    class Rule {
+        <<immutable>>
+        +name str
+        +condition Condition
+        +action ActionSpec
+    }
+    class Condition {
+        <<abstract>>
+    }
+    class PolicyEngine {
+        -_marks dict
+        -_analysed_at dict
+        -_blocked dict
+        +decide(observation) Action
+    }
+
+    PolicyParser ..> AstBuilder : uses
+    PolicyParser ..> ParseResult : returns
+    ParseResult o-- Policy
+    ParseResult o-- PolicyIssue
+    Policy o-- Rule
+    Rule o-- Condition
+    Condition <|-- HasAlert
+    Condition <|-- HasMark
+    Condition <|-- CountCompare
+    Condition <|-- SubnetBlocked
+    Condition <|-- PhaseIs
+    Condition <|-- And
+    Condition <|-- Or
+    Condition <|-- Not
+    PolicyEngine --> Policy
+    PolicyEngine --> ActionCatalog
 ```

@@ -170,6 +170,12 @@ class SentinelParser ( Parser ):
             if hasattr( listener, "exitRoot" ):
                 listener.exitRoot(self)
 
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitRoot" ):
+                return visitor.visitRoot(self)
+            else:
+                return visitor.visitChildren(self)
+
 
 
 
@@ -231,6 +237,12 @@ class SentinelParser ( Parser ):
         def exitRule(self, listener:ParseTreeListener):
             if hasattr( listener, "exitPolicy" ):
                 listener.exitPolicy(self)
+
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitPolicy" ):
+                return visitor.visitPolicy(self)
+            else:
+                return visitor.visitChildren(self)
 
 
 
@@ -294,6 +306,12 @@ class SentinelParser ( Parser ):
         def exitRule(self, listener:ParseTreeListener):
             if hasattr( listener, "exitCondition" ):
                 listener.exitCondition(self)
+
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitCondition" ):
+                return visitor.visitCondition(self)
+            else:
+                return visitor.visitChildren(self)
 
 
 
@@ -408,6 +426,12 @@ class SentinelParser ( Parser ):
             if hasattr( listener, "exitCondition_exp" ):
                 listener.exitCondition_exp(self)
 
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitCondition_exp" ):
+                return visitor.visitCondition_exp(self)
+            else:
+                return visitor.visitChildren(self)
+
 
 
 
@@ -462,6 +486,12 @@ class SentinelParser ( Parser ):
             if hasattr( listener, "exitFunction" ):
                 listener.exitFunction(self)
 
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitFunction" ):
+                return visitor.visitFunction(self)
+            else:
+                return visitor.visitChildren(self)
+
 
 
 
@@ -514,6 +544,12 @@ class SentinelParser ( Parser ):
             if hasattr( listener, "exitFunc_name" ):
                 listener.exitFunc_name(self)
 
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitFunc_name" ):
+                return visitor.visitFunc_name(self)
+            else:
+                return visitor.visitChildren(self)
+
 
 
 
@@ -564,6 +600,12 @@ class SentinelParser ( Parser ):
         def exitRule(self, listener:ParseTreeListener):
             if hasattr( listener, "exitParameters" ):
                 listener.exitParameters(self)
+
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitParameters" ):
+                return visitor.visitParameters(self)
+            else:
+                return visitor.visitChildren(self)
 
 
 
@@ -631,6 +673,12 @@ class SentinelParser ( Parser ):
             if hasattr( listener, "exitParameter" ):
                 listener.exitParameter(self)
 
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitParameter" ):
+                return visitor.visitParameter(self)
+            else:
+                return visitor.visitChildren(self)
+
 
 
 
@@ -695,6 +743,12 @@ class SentinelParser ( Parser ):
             if hasattr( listener, "exitField" ):
                 listener.exitField(self)
 
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitField" ):
+                return visitor.visitField(self)
+            else:
+                return visitor.visitChildren(self)
+
 
 
 
@@ -745,6 +799,12 @@ class SentinelParser ( Parser ):
             if hasattr( listener, "exitComparator" ):
                 listener.exitComparator(self)
 
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitComparator" ):
+                return visitor.visitComparator(self)
+            else:
+                return visitor.visitChildren(self)
+
 
 
 
@@ -792,6 +852,12 @@ class SentinelParser ( Parser ):
         def exitRule(self, listener:ParseTreeListener):
             if hasattr( listener, "exitAction" ):
                 listener.exitAction(self)
+
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitAction" ):
+                return visitor.visitAction(self)
+            else:
+                return visitor.visitChildren(self)
 
 
 
@@ -845,6 +911,12 @@ class SentinelParser ( Parser ):
             if hasattr( listener, "exitAction_name" ):
                 listener.exitAction_name(self)
 
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitAction_name" ):
+                return visitor.visitAction_name(self)
+            else:
+                return visitor.visitChildren(self)
+
 
 
 
@@ -889,6 +961,12 @@ class SentinelParser ( Parser ):
         def exitRule(self, listener:ParseTreeListener):
             if hasattr( listener, "exitNetwork_param" ):
                 listener.exitNetwork_param(self)
+
+        def accept(self, visitor:ParseTreeVisitor):
+            if hasattr( visitor, "visitNetwork_param" ):
+                return visitor.visitNetwork_param(self)
+            else:
+                return visitor.visitChildren(self)
 
 
 

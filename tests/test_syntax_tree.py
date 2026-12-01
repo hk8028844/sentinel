@@ -155,7 +155,7 @@ def test_subnet_blocked_rejects_bad_subnet(bad_subnet):
         SubnetBlocked(bad_subnet)
 
 
-@pytest.mark.parametrize("bad_phase", [-1, True, False, "1", 1.5])
+@pytest.mark.parametrize("bad_phase", [-1, 3, 99, True, False, "1", 1.5])
 def test_phase_is_rejects_bad_phase(bad_phase):
     with pytest.raises(ValueError):
         PhaseIs(bad_phase)
@@ -184,3 +184,44 @@ def test_rule_and_policy_reject_bad_inputs():
         Policy([valid_rule])  # list, not tuple
     with pytest.raises(ValueError):
         Policy((valid_rule, "not a rule"))
+
+
+# ---- recursive helpers ------------------------------------------------------------------------
+
+from sentinel.dsl.syntax_tree import condition_uses_host, condition_uses_subnet  # noqa: E402
+
+
+def _deep(leaf, depth):
+    node = leaf
+    for i in range(depth):
+        node = Not(node) if i % 3 == 0 else And(node, PhaseIs(0)) if i % 3 == 1 else Or(PhaseIs(1), node)
+    return node
+
+
+@pytest.mark.parametrize("cond,host,subnet", [
+    (PhaseIs(1), False, False),
+    (HasAlert(None, ()), False, False),
+    (HasAlert("host", ()), True, False),
+    (HasMark("flagged", "host"), True, False),
+    (CountCompare("subnet", ">=", 2), False, True),
+    (SubnetBlocked("subnet"), False, True),
+    (And(HasMark("flagged", "host"), CountCompare("subnet", ">=", 2)), True, True),
+    (Not(Or(PhaseIs(0), SubnetBlocked("subnet"))), False, True),
+])
+def test_uses_host_and_uses_subnet_look_through_the_whole_tree(cond, host, subnet):
+    assert condition_uses_host(cond) is host
+    assert condition_uses_subnet(cond) is subnet
+
+
+@pytest.mark.parametrize("depth", [0, 1, 2, 10, 200])
+def test_the_helpers_terminate_on_trees_of_any_depth(depth):
+    assert condition_uses_host(_deep(HasMark("removed", "host"), depth)) is True
+    assert condition_uses_subnet(_deep(PhaseIs(2), depth)) is False
+
+
+@pytest.mark.parametrize("bad", [None, "host", 5, ActionSpec("Sleep", None)])
+def test_the_helpers_reject_something_that_is_not_a_condition(bad):
+    with pytest.raises(ValueError):
+        condition_uses_host(bad)
+    with pytest.raises(ValueError):
+        condition_uses_subnet(bad)

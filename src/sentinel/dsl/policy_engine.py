@@ -1,0 +1,261 @@
+"""PolicyEngine: evaluates a parsed Sentinel policy against one defender's Observations."""
+
+from __future__ import annotations
+
+import operator
+import re
+from typing import Optional
+
+from sentinel.dsl import syntax_tree as st
+from sentinel.model.action import Action, ActionType
+from sentinel.model.observation import Observation
+from sentinel.runner.action_catalog import INVALID_PREFIX, ActionCatalog
+
+_KINDS = {t.value: t for t in ActionType}
+_HOST_TYPES = (
+    ActionType.DEPLOY_DECOY,
+    ActionType.ANALYSE,
+    ActionType.REMOVE,
+    ActionType.RESTORE,
+)
+# The DSL says BlockTraffic / AllowTraffic, the wrapper says BlockTrafficZone / AllowTrafficZone.
+_DSL_TO_TYPE = {
+    "Sleep": ActionType.SLEEP,
+    "DeployDecoy": ActionType.DEPLOY_DECOY,
+    "Analyse": ActionType.ANALYSE,
+    "Remove": ActionType.REMOVE,
+    "Restore": ActionType.RESTORE,
+    "BlockTraffic": ActionType.BLOCK_TRAFFIC,
+    "AllowTraffic": ActionType.ALLOW_TRAFFIC,
+}
+_COMPARE = {
+    ">=": operator.ge,
+    "<=": operator.le,
+    "==": operator.eq,
+    ">": operator.gt,
+    "<": operator.lt,
+}
+
+
+def _parse_last_action(label: str) -> Optional[Action]:
+    """Turn an Observation.last_action label into an Action, or None if not understood.
+
+    Accepts labels with or without the CIDR text and the '[Invalid] ' prefix.
+    """
+    text = label[len(INVALID_PREFIX):] if label.startswith(INVALID_PREFIX) else label
+    text = re.sub(r" \([^)]*\)", "", text)
+    try:
+        if " <- " in text:
+            head, source = text.split(" <- ")
+            kind_name, dest = head.split(" ")
+            return Action(_KINDS[kind_name], dest, source)
+        parts = text.split(" ")
+        if len(parts) == 1:
+            return Action(_KINDS[parts[0]])
+        if len(parts) == 2:
+            return Action(_KINDS[parts[0]], parts[1])
+    except (KeyError, ValueError):
+        return None
+    return None
+
+
+def _uses_host(cond: st.Condition) -> bool:
+    """True if the condition mentions the unbound variable `host`."""
+    if isinstance(cond, st.HasAlert):
+        return cond.host is not None
+    if isinstance(cond, st.HasMark):
+        return True
+    if isinstance(cond, (st.And, st.Or)):
+        return _uses_host(cond.left) or _uses_host(cond.right)
+    if isinstance(cond, st.Not):
+        return _uses_host(cond.inner)
+    return False
+
+
+class PolicyEngine:
+    """Runs a Policy for one defender. Implements the Defender's Policy protocol.
+
+    Abstraction function:
+        AF(_policy, hosts, subnet, sources, _marks, _blocked) is a defender that, on every
+        Observation, first updates what it remembers, then picks the action of the FIRST rule
+        (in file order) whose condition holds, or Sleep if none does.
+
+    Rep invariant:
+      - _policy is a syntax_tree.Policy, _catalog is an ActionCatalog.
+      - _marks maps host names to sets of names from st.MARKS.
+      - _blocked is a subset of _sources.
+
+    Representation exposure: none. The policy is immutable, state is private and never
+    returned.
+
+    Semantics decided here (open items, to be confirmed with Hamza):
+      - Unbound `host`: the first host in catalog order that makes the rule fire.
+      - `subnet` is the defender's own subnet (the destination). BlockTraffic picks the
+        first not-yet-blocked source subnet; AllowTraffic reuses the first blocked one.
+        If there is none, the rule is treated as not applicable.
+      - `flagged` is set only by Analyse findings (DR-08: alerts are only hints).
+      - Marks change only when last_action finished with success == TRUE.
+      - alert(host, connections ...) counts distinct (local port, remote ip, remote port)
+        of that host's events; `ports` counts distinct local ports; `port == n` means some
+        event has that local port.
+    """
+
+    def __init__(self, policy: st.Policy, catalog: ActionCatalog) -> None:
+        """Creates an engine.
+
+        Raises:
+            ValueError: if policy is not a syntax_tree.Policy or catalog is not an ActionCatalog.
+        """
+        if not isinstance(policy, st.Policy):
+            raise ValueError("policy must be a syntax_tree.Policy")
+        if not isinstance(catalog, ActionCatalog):
+            raise ValueError("catalog must be an ActionCatalog")
+        self._policy = policy
+        self._catalog = catalog
+        hosts: dict[str, None] = {}
+        sources: dict[str, None] = {}
+        subnet: Optional[str] = None
+        for action in catalog.valid_actions():
+            if action.type in _HOST_TYPES:
+                hosts.setdefault(action.target)
+            elif action.type == ActionType.BLOCK_TRAFFIC:
+                if subnet is None:
+                    subnet = action.target
+                if action.target == subnet:
+                    sources.setdefault(action.source)
+        self._hosts = tuple(hosts)
+        self._subnet = subnet
+        self._sources = tuple(sources)
+        self._marks: dict[str, set[str]] = {}
+        self._blocked: set[str] = set()
+        assert self._check_rep()
+
+    def _check_rep(self) -> bool:
+        """Asserts the rep invariant. Returns True so it can be used as assert self._check_rep()."""
+        assert isinstance(self._policy, st.Policy), "policy must be a Policy"
+        assert isinstance(self._catalog, ActionCatalog), "catalog must be an ActionCatalog"
+        for host, marks in self._marks.items():
+            assert isinstance(host, str) and marks <= set(st.MARKS), "bad marks"
+        assert self._blocked <= set(self._sources), "blocked must be known sources"
+        return True
+
+    def decide(self, observation: Observation) -> Action:
+        """The action the first matching rule asks for, or Sleep.
+
+        Requires: observation is an Observation.
+        Ensures: the result is an Action; marks are updated from the observation first.
+
+        Raises:
+            ValueError: if observation is not an Observation.
+        """
+        if not isinstance(observation, Observation):
+            raise ValueError("observation must be an Observation")
+        self._update_state(observation)
+        for rule in self._policy.rules:
+            action = self._try_rule(rule, observation)
+            if action is not None:
+                assert self._check_rep()
+                return action
+        assert self._check_rep()
+        return Action(ActionType.SLEEP)
+
+    # ---- state -------------------------------------------------------------------
+
+    def _update_state(self, obs: Observation) -> None:
+        if obs.success == "TRUE" and obs.last_action is not None:
+            done = _parse_last_action(obs.last_action)
+            if done is not None:
+                self._apply_finished(done)
+        for finding in obs.findings:
+            self._marks.setdefault(finding.host, set()).add("flagged")
+
+    def _apply_finished(self, done: Action) -> None:
+        if done.type == ActionType.DEPLOY_DECOY:
+            self._marks.setdefault(done.target, set()).add("decoyed")
+        elif done.type == ActionType.ANALYSE:
+            self._marks.setdefault(done.target, set()).add("analysed")
+        elif done.type == ActionType.REMOVE:
+            self._marks.setdefault(done.target, set()).add("removed")
+        elif done.type == ActionType.RESTORE:
+            self._marks.pop(done.target, None)
+        elif done.type == ActionType.BLOCK_TRAFFIC:
+            if done.target == self._subnet and done.source in self._sources:
+                self._blocked.add(done.source)
+        elif done.type == ActionType.ALLOW_TRAFFIC:
+            self._blocked.discard(done.source)
+
+    # ---- rules -------------------------------------------------------------------
+
+    def _try_rule(self, rule: st.Rule, obs: Observation) -> Optional[Action]:
+        binds = self._hosts if (_uses_host(rule.condition) or rule.action.target == "host") else (None,)
+        for host in binds:
+            if self._holds(rule.condition, obs, host):
+                action = self._build(rule.action, host)
+                if action is not None:
+                    return action
+        return None
+
+    def _build(self, spec: st.ActionSpec, host: Optional[str]) -> Optional[Action]:
+        kind = _DSL_TO_TYPE[spec.action]
+        if kind == ActionType.SLEEP:
+            return Action(kind)
+        if kind in _HOST_TYPES:
+            return Action(kind, host)
+        if self._subnet is None:
+            return None
+        if kind == ActionType.BLOCK_TRAFFIC:
+            for source in self._sources:
+                if source not in self._blocked:
+                    return Action(kind, self._subnet, source)
+            return None
+        for source in self._sources:  # ALLOW_TRAFFIC
+            if source in self._blocked:
+                return Action(kind, self._subnet, source)
+        return None
+
+    def _holds(self, cond: st.Condition, obs: Observation, host: Optional[str]) -> bool:
+        if isinstance(cond, st.And):
+            return self._holds(cond.left, obs, host) and self._holds(cond.right, obs, host)
+        if isinstance(cond, st.Or):
+            return self._holds(cond.left, obs, host) or self._holds(cond.right, obs, host)
+        if isinstance(cond, st.Not):
+            return not self._holds(cond.inner, obs, host)
+        if isinstance(cond, st.PhaseIs):
+            return obs.phase == cond.phase
+        if isinstance(cond, st.HasMark):
+            return cond.mark in self._marks.get(host, ())
+        if isinstance(cond, st.SubnetBlocked):
+            return bool(self._blocked)
+        if isinstance(cond, st.CountCompare):
+            flagged = sum(1 for h in self._hosts if "flagged" in self._marks.get(h, ()))
+            return _COMPARE[cond.op](flagged, cond.value)
+        if isinstance(cond, st.HasAlert):
+            return self._alert_holds(cond, obs, host)
+        raise ValueError(f"unknown condition {cond!r}")
+
+    @staticmethod
+    def _alert_holds(cond: st.HasAlert, obs: Observation, host: Optional[str]) -> bool:
+        if cond.host is None:
+            return bool(obs.events)
+        events = obs.events_on(host)
+        if not events:
+            return False
+        if cond.has_pid and not any(e.pid is not None for e in events):
+            return False
+        for test in cond.tests:
+            if test.field == "port":
+                ok = any(
+                    e.local_port is not None and _COMPARE[test.op](e.local_port, test.value)
+                    for e in events
+                )
+            elif test.field == "ports":
+                ok = _COMPARE[test.op](
+                    len({e.local_port for e in events if e.local_port is not None}), test.value
+                )
+            else:  # connections
+                ok = _COMPARE[test.op](
+                    len({(e.local_port, e.remote_ip, e.remote_port) for e in events}), test.value
+                )
+            if not ok:
+                return False
+        return True

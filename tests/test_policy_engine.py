@@ -263,7 +263,7 @@ def test_rejects_non_observation():
         eng.decide("not an observation")
 
 
-# ---- Rep exposure & isolation between engine instances ----------------------------------------
+#  Rep exposure & isolation between engine instances ----------------------------------------
 
 def test_two_engines_do_not_share_marks(catalog):
     text = "rule decoy_first: when not decoyed(host) do DeployDecoy(host);"

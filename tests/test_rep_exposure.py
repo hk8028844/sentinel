@@ -28,12 +28,12 @@ FINDING = FileFinding(step=1, host=H, name="escalate.sh", path="/tmp/", density=
 OBS = Observation(step=1, agent=A, phase=0, success="TRUE", last_action="Sleep",
                   events=(EVENT,), findings=(FINDING,), messages=(BITS,) * 4)
 VALUE_OBJECTS = [
+    Message("blue_agent_0", BITS),
     Action(ActionType.BLOCK_TRAFFIC, "a_subnet", "b_subnet"),
     EVENT,
     FINDING,
     OBS,
     Move(3, Action(ActionType.SLEEP)),
-    Message("blue_agent_0", BITS),
 ]
 
 

@@ -148,7 +148,7 @@ from sentinel.dsl.syntax_tree import ActionSpec, PhaseIs  # noqa: E402
 
 def test_engine_decide_asserts_the_rep():
     policy = PolicyParser().parse("rule r: when not alert() do Sleep;")
-    for field, value in [("_policy", None), ("_catalog", []), ("_ttl", 0), ("_marks", {"h": {"nope"}})]:
+    for field, value in [("_policy", None), ("_catalog", []), ("_ttl", 0), ("_ttl", True), ("_marks", {"h": {"nope"}})]:
         engine = PolicyEngine(policy, ActionCatalog(LABELS))
         setattr(engine, field, value)
         with pytest.raises(AssertionError):

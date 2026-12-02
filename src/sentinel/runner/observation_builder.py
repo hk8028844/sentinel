@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Iterator, Optional
 
 from sentinel.model.finding import FileFinding
@@ -83,6 +83,29 @@ def _findings(raw: Mapping, step: int) -> Iterator[FileFinding]:
             )
 
 
+def _message_sequence(value: Any) -> Sequence:
+    """Converts a simulator array to a Python sequence without importing NumPy."""
+    tolist = getattr(value, "tolist", None)
+    if callable(tolist):
+        value = tolist()
+    if not isinstance(value, Sequence) or isinstance(value, (str, bytes, bytearray)):
+        raise ValueError("message blocks and rows must be sequences")
+    return value
+
+
+def _messages(value: Any) -> tuple[tuple[bool, ...], ...]:
+    """Copies message bits after checking that they are binary."""
+    if value is None:
+        return ()
+    rows = []
+    for row in _message_sequence(value):
+        bits = tuple(_message_sequence(row))
+        if any(not isinstance(bit, int) or bit not in (0, 1) for bit in bits):
+            raise ValueError("message bits must be bools or integers 0 and 1")
+        rows.append(tuple(bool(bit) for bit in bits))
+    return tuple(rows)
+
+
 class ObservationBuilder:
     """Builds Observations from the raw dictionaries that the CybORG wrapper returns.
 
@@ -140,7 +163,8 @@ class ObservationBuilder:
           at reset and while a defender is busy.
 
         Requires: raw is a mapping shaped like a CybORG observation, agent is a non-empty
-        string, 0 <= step < total_steps, and every message in raw is 8 bits.
+        string, 0 <= step < total_steps, and every message in raw is a sequence of
+        eight bools or binary integers (including simulator arrays of these values).
         Ensures: the result satisfies the Observation rep invariant; its phase is
         mission_phase(step); it shares no mutable state with raw; raw is not changed.
 
@@ -153,9 +177,8 @@ class ObservationBuilder:
             The immutable Observation.
 
         Raises:
-            ValueError: if raw is not a mapping, the step is outside the episode, or the
-                data breaks an Observation invariant (for example a message that is not
-                8 bits).
+            ValueError: if raw is not a mapping, the step is outside the episode,
+                a message is malformed, or the data breaks an Observation invariant.
         """
         assert self._check_rep()
         if not isinstance(raw, Mapping):
@@ -170,7 +193,7 @@ class ObservationBuilder:
             last_action=None if action is None else str(action),
             events=() if step == 0 else tuple(_events(raw, step)),
             findings=() if step == 0 else tuple(_findings(raw, step)),
-            messages=tuple(tuple(bool(b) for b in m) for m in (raw.get("message") or ())),
+            messages=_messages(raw.get("message")),
         )
         assert result.phase == phase
         assert self._check_rep()

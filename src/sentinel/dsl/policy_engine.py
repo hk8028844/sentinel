@@ -101,14 +101,15 @@ class PolicyEngine:
 
         Requires: policy is a syntax_tree.Policy, catalog is an ActionCatalog,
         analysis_ttl is an integer >= 1, and validator is None or a PolicyValidator.
-        Ensures: the engine satisfies the rep invariant, passes validator if given, and
-        starts with empty marks and no blocked sources.
+        Ensures: the engine satisfies the rep invariant, the policy passed the validator (a
+        default PolicyValidator when none is given), and it starts with empty marks and no
+        blocked sources.
 
         Args:
             policy: The parsed policy AST.
             catalog: The defender's ActionCatalog.
             analysis_ttl: How many steps an 'analysed' mark lasts.
-            validator: Optional PolicyValidator to check the policy against catalog.
+            validator: The PolicyValidator that checks the policy against the catalog; a default one is used if None.
 
         Raises:
             ValueError: if policy, catalog, analysis_ttl or validator is invalid, or if
@@ -120,10 +121,11 @@ class PolicyEngine:
             raise ValueError("catalog must be an ActionCatalog")
         if isinstance(analysis_ttl, bool) or not isinstance(analysis_ttl, int) or analysis_ttl < 1:
             raise ValueError("analysis_ttl must be an integer >= 1")
-        if validator is not None:
-            if not isinstance(validator, PolicyValidator):
-                raise ValueError("validator must be a PolicyValidator")
-            validator.validate(policy, catalog)
+        if validator is None:
+            validator = PolicyValidator()
+        if not isinstance(validator, PolicyValidator):
+            raise ValueError("validator must be a PolicyValidator")
+        validator.validate(policy, catalog)
         self._policy = policy
         self._catalog = catalog
         self._ttl = analysis_ttl

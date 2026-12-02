@@ -131,6 +131,26 @@ text. `parse` keeps the strict behaviour (SyntaxError or ValueError, with the po
 **Guard.** `ParseResult` rep invariant (a policy exactly when there are no issues), `PolicyIssue`
 invariant (kind, non-negative position, message), and `tests/test_policy_parser_recovery.py`.
 
+## BUG-7: the engine picked a host whose action was not usable
+
+**Symptom.** A rule such as `rule r: when flagged(host) do Remove(host);` returned
+`Remove host_0` even when the catalog marked that action `[Invalid]`. The Defender replaced it
+with Sleep, and the engine never tried the next host, so other flagged hosts were ignored.
+
+**Reproduce.** Build a catalog with `[Invalid] Remove host_0` and a usable `Remove host_1`, flag
+both hosts, and call `decide`. The old engine answers `Remove host_0`; the Defender sends Sleep.
+
+**Localize.** `PolicyEngine._build` returned `Action(kind, host)` for host actions without asking
+the catalog, while traffic actions already checked `is_valid`.
+
+**Fix.** Host actions are checked with `catalog.is_valid`. An unusable one gives None, so
+`_try_rule` moves on to the next host. The engine's `_check_rep` also rejects a bool as the
+analysis lifetime (the same bool-as-int mistake as BUG-3).
+
+**Guard.** `test_skips_host_with_unusable_action_and_picks_next_usable_host` in
+`tests/test_policy_engine.py`, and the `_ttl = True` case in
+`tests/test_check_rep.py::test_engine_decide_asserts_the_rep`.
+
 ## Investigated, not a bug: our phase differs from CybORG's variable by one step
 
 `check_observations.py` showed our phase one step ahead of `env.unwrapped...mission_phase`

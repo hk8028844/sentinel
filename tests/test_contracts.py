@@ -11,6 +11,7 @@ import textwrap
 
 import pytest
 
+import sentinel.analysis.attack_paths as paths_mod
 import sentinel.model.action as action_mod
 import sentinel.model.finding as finding_mod
 import sentinel.model.mission_phase as phase_mod
@@ -26,6 +27,7 @@ import sentinel.dsl.syntax_tree as tree_mod
 MODULES = [
     action_mod, finding_mod, phase_mod, observation_mod, event_mod,
     catalog_mod, defender_mod, builder_mod, engine_mod, parser_mod, tree_mod,
+    paths_mod,
 ]
 PUBLIC_DUNDERS = ("__init__", "__len__")
 
@@ -74,6 +76,7 @@ def test_the_collector_finds_the_public_api():
     assert "sentinel.model.mission_phase.mission_phase" in names
     assert "sentinel.dsl.policy_engine.PolicyEngine.decide" in names
     assert "sentinel.dsl.policy_parser.PolicyParser.parse_with_errors" in names
+    assert "sentinel.analysis.attack_paths.AttackPathFinder.find_paths" in names
 
 
 @pytest.mark.parametrize("mod,qualified,fn", FUNCTIONS, ids=[q for _, q, _ in FUNCTIONS])
@@ -100,6 +103,7 @@ ADTS = [
     tree_mod.Policy, tree_mod.Rule, tree_mod.ActionSpec, tree_mod.FieldTest, tree_mod.HasAlert,
     tree_mod.HasMark, tree_mod.CountCompare, tree_mod.SubnetBlocked, tree_mod.PhaseIs,
     tree_mod.And, tree_mod.Or, tree_mod.Not,
+    paths_mod.AttackPathFinder,
 ]
 
 

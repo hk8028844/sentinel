@@ -6,6 +6,7 @@ checks that the next public call fails an assertion instead of carrying on.
 
 import pytest
 
+from sentinel.analysis.attack_paths import AttackPathFinder
 from sentinel.model.action import Action, ActionType
 from sentinel.model.finding import FileFinding
 from sentinel.model.observation import Observation
@@ -38,6 +39,7 @@ def test_sound_objects_pass_check_rep():
         ActionCatalog(LABELS),
         Defender(A, ActionCatalog(LABELS), SleepPolicy()),
         ObservationBuilder(500),
+        AttackPathFinder({"a": ["b"], "b": []}),
     ]
     for obj in objects:
         assert obj._check_rep() is True
@@ -171,3 +173,18 @@ def test_check_rep_catches_a_broken_dsl_value_object(obj, field, value):
     hack(obj, field, value)
     with pytest.raises(AssertionError):
         obj._check_rep()
+
+
+@pytest.mark.parametrize("links", [
+    None, {}, [], (None,), (("a",),), (("a", (), "extra"),),
+    (("", ()),), ((" ", ()),), ((1, ()),), (("a", ()), ("a", ())),
+    (("a", []),), (("a", (None,)),), (("a", ([],)),),
+    (("a", ("b", "b")), ("b", ())), (("a", ("missing",)),),
+])
+def test_attack_path_search_asserts_its_representation(links):
+    finder = AttackPathFinder({"a": ["b"], "b": []})
+    hack(finder, "_links", links)
+    with pytest.raises(AssertionError):
+        finder._check_rep()
+    with pytest.raises(AssertionError):
+        finder.find_paths("a", "b")

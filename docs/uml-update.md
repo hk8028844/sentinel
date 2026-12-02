@@ -227,6 +227,11 @@ classDiagram
     class Condition {
         <<abstract>>
     }
+    class PolicyValidator {
+        +errors(policy, catalog) tuple~str~
+        +validate(policy, catalog) None
+        +validate_action(action, catalog) None
+    }
     class PolicyEngine {
         -_marks dict
         -_analysed_at dict
@@ -248,6 +253,9 @@ classDiagram
     Condition <|-- And
     Condition <|-- Or
     Condition <|-- Not
+    PolicyEngine --> PolicyValidator : checks the policy at construction
+    PolicyValidator ..> Policy
+    PolicyValidator ..> ActionCatalog
     PolicyEngine --> Policy
     PolicyEngine --> ActionCatalog
 ```

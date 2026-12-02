@@ -7,6 +7,7 @@ import re
 from typing import Optional
 
 from sentinel.dsl import syntax_tree as st
+from sentinel.dsl.policy_validator import DSL_TO_TYPE, HOST_TYPES, PolicyValidator
 from sentinel.model.action import Action, ActionType
 from sentinel.model.observation import Observation
 from sentinel.runner.action_catalog import INVALID_PREFIX, ActionCatalog
@@ -15,22 +16,6 @@ _KINDS = {t.value: t for t in ActionType}
 ANALYSIS_TTL = 20
 """Steps after which an 'analysed' mark expires, so a host can be checked again."""
 
-_HOST_TYPES = (
-    ActionType.DEPLOY_DECOY,
-    ActionType.ANALYSE,
-    ActionType.REMOVE,
-    ActionType.RESTORE,
-)
-# The DSL says BlockTraffic / AllowTraffic, the wrapper says BlockTrafficZone / AllowTrafficZone.
-_DSL_TO_TYPE = {
-    "Sleep": ActionType.SLEEP,
-    "DeployDecoy": ActionType.DEPLOY_DECOY,
-    "Analyse": ActionType.ANALYSE,
-    "Remove": ActionType.REMOVE,
-    "Restore": ActionType.RESTORE,
-    "BlockTraffic": ActionType.BLOCK_TRAFFIC,
-    "AllowTraffic": ActionType.ALLOW_TRAFFIC,
-}
 _COMPARE = {
     ">=": operator.ge,
     "<=": operator.le,
@@ -106,23 +91,29 @@ class PolicyEngine:
     """
 
     def __init__(
-        self, policy: st.Policy, catalog: ActionCatalog, analysis_ttl: int = ANALYSIS_TTL
+        self,
+        policy: st.Policy,
+        catalog: ActionCatalog,
+        analysis_ttl: int = ANALYSIS_TTL,
+        validator: Optional[PolicyValidator] = None,
     ) -> None:
         """Creates an engine for one defender.
 
-        Requires: policy is a syntax_tree.Policy, catalog is an ActionCatalog and
-        analysis_ttl is an integer >= 1.
-        Ensures: the engine satisfies the rep invariant and starts with empty marks and
-        no blocked sources.
+        Requires: policy is a syntax_tree.Policy, catalog is an ActionCatalog,
+        analysis_ttl is an integer >= 1, and validator is None or a PolicyValidator.
+        Ensures: the engine satisfies the rep invariant, the policy passed the validator (a
+        default PolicyValidator when none is given), and it starts with empty marks and no
+        blocked sources.
 
         Args:
             policy: The parsed policy AST.
             catalog: The defender's ActionCatalog.
             analysis_ttl: How many steps an 'analysed' mark lasts.
+            validator: The PolicyValidator that checks the policy against the catalog; a default one is used if None.
 
         Raises:
-            ValueError: if policy is not a syntax_tree.Policy, catalog is not an
-                ActionCatalog, or analysis_ttl is not an integer >= 1.
+            ValueError: if policy, catalog, analysis_ttl or validator is invalid, or if
+                validator rejects the policy for catalog.
         """
         if not isinstance(policy, st.Policy):
             raise ValueError("policy must be a syntax_tree.Policy")
@@ -130,13 +121,18 @@ class PolicyEngine:
             raise ValueError("catalog must be an ActionCatalog")
         if isinstance(analysis_ttl, bool) or not isinstance(analysis_ttl, int) or analysis_ttl < 1:
             raise ValueError("analysis_ttl must be an integer >= 1")
+        if validator is None:
+            validator = PolicyValidator()
+        if not isinstance(validator, PolicyValidator):
+            raise ValueError("validator must be a PolicyValidator")
+        validator.validate(policy, catalog)
         self._policy = policy
         self._catalog = catalog
         self._ttl = analysis_ttl
         hosts: dict[str, None] = {}
         sources: dict[str, dict[str, None]] = {}
         for action in catalog.valid_actions():
-            if action.type in _HOST_TYPES:
+            if action.type in HOST_TYPES:
                 hosts.setdefault(action.target)
             elif action.type == ActionType.BLOCK_TRAFFIC:
                 sources.setdefault(action.target, {}).setdefault(action.source)
@@ -256,10 +252,10 @@ class PolicyEngine:
         return None
 
     def _build(self, spec: st.ActionSpec, host: Optional[str], subnet: Optional[str]) -> Optional[Action]:
-        kind = _DSL_TO_TYPE[spec.action]
+        kind = DSL_TO_TYPE[spec.action]
         if kind == ActionType.SLEEP:
             return Action(kind)
-        if kind in _HOST_TYPES:
+        if kind in HOST_TYPES:
             candidate = Action(kind, host)
             return candidate if self._catalog.is_valid(candidate) else None
         if subnet is None:

@@ -48,15 +48,6 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
 
 ## Whitebox tests
 
-- `test_check_rep.py`: breaks the representation from inside and checks that every public
-  method of `ActionCatalog`, `Observation`, `Action`, `Defender` and `ObservationBuilder`
-  fails an assertion.
-- `test_rep_exposure.py`: no field holds mutable data; getters return tuples; a list passed
-  to a constructor is copied (`ActionCatalog`) or rejected (`Observation`); changing the raw
-  dictionary after `build` leaves the Observation unchanged.
-- `test_contracts.py`: every public function has Requires, Ensures, Args, Returns and
-  Raises where they apply, and every ADT documents its abstraction function, rep invariant
-  and exposure.
 - `test_check_rep.py`: corrupts the finder's immutable graph representation (container,
   entry shape, names, duplicate links and undeclared neighbors) and checks that search
   fails with an invariant assertion.
@@ -67,3 +58,12 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
   that enumerates permutations. Simultaneous searches on one finder use different block
   sets without sharing search state. Self-links and a nine-subnet chain have separate
   examples in `test_attack_paths.py`.
+- `test_check_rep.py`: breaks the representation from inside and checks that every public
+  method of `ActionCatalog`, `Observation`, `Action`, `Defender` and `ObservationBuilder`
+  fails an assertion.
+- `test_rep_exposure.py`: no field holds mutable data; getters return tuples; a list passed
+  to a constructor is copied (`ActionCatalog`) or rejected (`Observation`); changing the raw
+  dictionary after `build` leaves the Observation unchanged.
+- `test_contracts.py`: every public function has Requires, Ensures, Args, Returns and
+  Raises where they apply, and every ADT documents its abstraction function, rep invariant
+  and exposure.

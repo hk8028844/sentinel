@@ -11,7 +11,6 @@ import textwrap
 
 import pytest
 
-import sentinel.analysis.attack_paths as paths_mod
 import sentinel.model.action as action_mod
 import sentinel.model.finding as finding_mod
 import sentinel.model.mission_phase as phase_mod
@@ -23,6 +22,7 @@ import sentinel.runner.observation_builder as builder_mod
 import sentinel.dsl.policy_engine as engine_mod
 import sentinel.dsl.policy_parser as parser_mod
 import sentinel.dsl.syntax_tree as tree_mod
+import sentinel.analysis.attack_paths as paths_mod
 
 MODULES = [
     action_mod, finding_mod, phase_mod, observation_mod, event_mod,

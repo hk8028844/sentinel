@@ -25,8 +25,9 @@ import sentinel.dsl.policy_parser as parser_mod
 import sentinel.dsl.syntax_tree as tree_mod
 
 MODULES = [
+    audit_mod,
     action_mod, finding_mod, phase_mod, observation_mod, event_mod,
-    catalog_mod, defender_mod, builder_mod, audit_mod, engine_mod, parser_mod, tree_mod,
+    catalog_mod, defender_mod, builder_mod, engine_mod, parser_mod, tree_mod,
 ]
 PUBLIC_DUNDERS = ("__init__", "__len__")
 

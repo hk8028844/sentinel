@@ -41,6 +41,9 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
 | | blocked sources | none, one blocked, all blocked | first unblocked source, second source after the first block |
 | | defender | one subnet, three subnets | agent 0 style and agent 4 style catalogs |
 | `condition_uses_host/subnet` | tree | leaf with and without the placeholder, nested And/Or/Not, depth 0, 1, 2, 10, 200, not a Condition | depth 0 and 200 |
+| `PolicyValidator` | policy against catalog | all ten example rules on a full catalog, Sleep-only on a minimal catalog; traffic action with no traffic labels, with only an `[Invalid]` label; host action missing from the catalog; subnet or host condition when the catalog has none; several problems at once | full catalog vs host-only vs minimal catalog |
+| | action | usable host and traffic actions, outside the catalog, Monitor (not permitted), non-Action, non-catalog | Monitor, an action on another subnet's host |
+| | validator in `PolicyEngine` | none given (default is used), a valid one, a stricter one, not a validator | None, "not a validator" |
 
 ## Whitebox tests
 

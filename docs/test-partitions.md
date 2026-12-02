@@ -36,6 +36,16 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
 | | action / flags | valid Action, non-Action, broken Action; bool and non-bool flags; replaced, skipped, both | requested Analyse versus sent Sleep; skipped requires Sleep; traffic source subnets remain distinct |
 | `AuditLog.record` | entry | valid entry, repeated entry, non-entry | empty log, first entry, repeated entry, rejected argument leaves prior entries intact |
 | `AuditLog.entries` | snapshot | empty, populated, after another append, concurrent writers/readers | old snapshots stay unchanged; five writers record 50 entries each with no loss and preserve each writer's order |
+| `PolicyParser.parse_with_errors` | text | good, syntax errors (1, several, lexer-only), semantic errors (1, several), empty, comment-only, garbage bytes | "", "@@@", "\x00\x01", a rule cut off at end of file, three broken rules on lines 1 to 3 |
+| | rule meaning | duplicate name, host action with and without a host-binding condition, subnet action, phase 0, 1, 2 and 3, 7 | phase 2 / 3 |
+| | name, text types | str, None, bytes, int | None, 5, b"rule" |
+| `PolicyEngine` (expiry) | steps since Analyse finished | before the lifetime, exactly at it, long after | 19 / 20 steps (default), 4 / 5 steps (custom lifetime 5) |
+| | analysis_ttl | valid, zero, negative, float, string, None, bool | 0, -1, 1.5, "20", None, True |
+| | finished action | Analyse TRUE, Analyse FALSE, Restore | success TRUE vs FALSE |
+| `PolicyEngine` (subnets) | flagged hosts | none, one per subnet, two in one subnet, two in each of two subnets | one vs two (the threshold of `>= 2`) |
+| | blocked sources | none, one blocked, all blocked | first unblocked source, second source after the first block |
+| | defender | one subnet, three subnets | agent 0 style and agent 4 style catalogs |
+| `condition_uses_host/subnet` | tree | leaf with and without the placeholder, nested And/Or/Not, depth 0, 1, 2, 10, 200, not a Condition | depth 0 and 200 |
 
 ## Whitebox tests
 

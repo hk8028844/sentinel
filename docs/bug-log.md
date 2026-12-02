@@ -69,6 +69,88 @@ subclass of `int`, so `isinstance(True, int)` is true.
 `mission_phase` (`assert phase in (0, 1, 2)`, sizes add up to `total_steps`).
 Test: `tests/test_bool_is_not_an_int.py` (passes after the fix).
 
+## BUG-4: an 'analysed' mark never expired
+
+**Symptom.** After one Analyse finished, `alert(host) and not analysed(host)` never fired for that
+host again. The real episode shows why that is wrong: `user_host_3` was clean when analysed at
+step 17 and held `escalate.sh` by step 51.
+
+**Reproduce.** Parse `rule analyse_new: when alert(host) and not analysed(host) do Analyse(host);`,
+feed an alert (engine answers Analyse), then an observation with `last_action="Analyse <host>"`
+and `success="TRUE"` (mark set), then alerts at later steps: the engine answers Sleep at step 100
+as well as at step 4.
+
+**Localize.** `PolicyEngine._apply_finished` added the mark and recorded nothing about when, so
+nothing could remove it except Restore.
+
+**Fix.** The engine records the step of each Analyse (`_analysed_at`) and drops the mark once
+`step - marked_at >= analysis_ttl` (default 20, a constructor argument).
+
+**Guard.** Rep invariant clause "analysed marks and their steps agree", asserted by
+`PolicyEngine._check_rep()` at the start and end of `decide()`. Tests:
+`tests/test_policy_engine_expiry.py` (19 steps later still marked, 20 steps later expired;
+Restore clears at once; bad lifetimes rejected; broken rep detected).
+
+## BUG-5: a defender with several subnets used only its first subnet
+
+**Symptom.** Agent 4 owns three HQ subnets. The engine kept one `_subnet` (the first
+BlockTraffic destination) and one `_blocked` set, so `BlockTraffic(subnet)` always targeted the
+first subnet, `flagged_count(subnet)` counted flagged hosts from all subnets, and
+`blocked(subnet)` was true for every subnet as soon as any one was blocked.
+
+**Reproduce.** `tests/test_policy_engine_multi_subnet.py` against the old engine: 5 of 8 fail
+(for example two flagged hosts in the admin subnet produced a Block on the public subnet).
+
+**Localize.** `PolicyEngine.__init__` collapsed the catalog to one subnet; `_holds` ignored which
+subnet a rule was looking at.
+
+**Fix.** `subnet` is now bound like `host`: the engine tries each of its subnets in catalog
+order, and when a rule also uses `host`, `subnet` is that host's subnet. Blocked sources are kept
+per subnet.
+
+**Guard.** Rep invariant "one blocked set per subnet, each inside that subnet's sources", asserted
+by `_check_rep()`. Tests: `tests/test_policy_engine_multi_subnet.py`.
+
+## BUG-6: the parser accepted meaningless rules and reported one error at a time
+
+**Symptom.** Duplicate rule names parsed. `rule a: when phase(1) do Remove(host);` parsed, and the
+engine would then remove the first host forever, because nothing bound `host`. `phase(7)` parsed.
+Semantic errors had no line or column, and a syntax error stopped the parse at the first problem.
+
+**Reproduce.** `PolicyParser().parse(...)` on each of those texts on the old code returns a Policy.
+
+**Localize.** The checks lived only in the AST constructors (no position) and in the engine, and the
+parser's error listener raised on the first syntax error.
+
+**Fix.** The tree is built by `_AstBuilder`, a subclass of the generated ANTLR `SentinelVisitor`. It
+checks every rule, reports duplicate names, host actions with no host-binding condition and phases
+outside 0..2, each with line and column, and carries on with the next rule.
+`parse_with_errors` returns a `ParseResult` with every problem and never raises for bad policy
+text. `parse` keeps the strict behaviour (SyntaxError or ValueError, with the position).
+
+**Guard.** `ParseResult` rep invariant (a policy exactly when there are no issues), `PolicyIssue`
+invariant (kind, non-negative position, message), and `tests/test_policy_parser_recovery.py`.
+
+## BUG-7: the engine picked a host whose action was not usable
+
+**Symptom.** A rule such as `rule r: when flagged(host) do Remove(host);` returned
+`Remove host_0` even when the catalog marked that action `[Invalid]`. The Defender replaced it
+with Sleep, and the engine never tried the next host, so other flagged hosts were ignored.
+
+**Reproduce.** Build a catalog with `[Invalid] Remove host_0` and a usable `Remove host_1`, flag
+both hosts, and call `decide`. The old engine answers `Remove host_0`; the Defender sends Sleep.
+
+**Localize.** `PolicyEngine._build` returned `Action(kind, host)` for host actions without asking
+the catalog, while traffic actions already checked `is_valid`.
+
+**Fix.** Host actions are checked with `catalog.is_valid`. An unusable one gives None, so
+`_try_rule` moves on to the next host. The engine's `_check_rep` also rejects a bool as the
+analysis lifetime (the same bool-as-int mistake as BUG-3).
+
+**Guard.** `test_skips_host_with_unusable_action_and_picks_next_usable_host` in
+`tests/test_policy_engine.py`, and the `_ttl = True` case in
+`tests/test_check_rep.py::test_engine_decide_asserts_the_rep`.
+
 ## Investigated, not a bug: our phase differs from CybORG's variable by one step
 
 `check_observations.py` showed our phase one step ahead of `env.unwrapped...mission_phase`
@@ -83,6 +165,7 @@ made. The reasoning is recorded in the `mission_phase.py` module docstring.
 - `pyproject.toml` had `dependencies` under `[tool.pytest.ini_options]` and no `[project]`
   table, so `pip install -e .` failed (found in review of the DSL branch).
 - `scripts/setup_antrl.ps1` was misspelled against the README (renamed).
+- `defender.Policy` (the protocol) and `syntax_tree.Policy` (the AST) shared a name; the protocol is now `DefenderPolicy`, as in the UML.
 
 ## AuditLog development: check a damaged lock before using it
 

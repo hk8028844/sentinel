@@ -20,10 +20,13 @@ import sentinel.report.audit_log as audit_mod
 import sentinel.runner.action_catalog as catalog_mod
 import sentinel.runner.defender as defender_mod
 import sentinel.runner.observation_builder as builder_mod
+import sentinel.dsl.policy_engine as engine_mod
+import sentinel.dsl.policy_parser as parser_mod
+import sentinel.dsl.syntax_tree as tree_mod
 
 MODULES = [
     action_mod, finding_mod, phase_mod, observation_mod, event_mod,
-    catalog_mod, defender_mod, builder_mod, audit_mod,
+    catalog_mod, defender_mod, builder_mod, audit_mod, engine_mod, parser_mod, tree_mod,
 ]
 PUBLIC_DUNDERS = ("__init__", "__len__")
 
@@ -66,12 +69,14 @@ FUNCTIONS = _collect()
 
 def test_the_collector_finds_the_public_api():
     names = {qualified for _, qualified, _ in FUNCTIONS}
-    assert len(FUNCTIONS) >= 25
+    assert len(FUNCTIONS) >= 30
     assert "sentinel.runner.action_catalog.ActionCatalog.index_or_sleep" in names
     assert "sentinel.runner.defender.Defender.choose" in names
     assert "sentinel.model.mission_phase.mission_phase" in names
     assert "sentinel.report.audit_log.AuditLog.record" in names
     assert "sentinel.report.audit_log.AuditLog.entries" in names
+    assert "sentinel.dsl.policy_engine.PolicyEngine.decide" in names
+    assert "sentinel.dsl.policy_parser.PolicyParser.parse_with_errors" in names
 
 
 @pytest.mark.parametrize("mod,qualified,fn", FUNCTIONS, ids=[q for _, q, _ in FUNCTIONS])
@@ -95,6 +100,10 @@ ADTS = [
     event_mod.SecurityEvent, catalog_mod.ActionCatalog, defender_mod.Defender,
     defender_mod.Move, defender_mod.SleepPolicy, builder_mod.ObservationBuilder,
     audit_mod.AuditEntry, audit_mod.AuditLog,
+    engine_mod.PolicyEngine, parser_mod.PolicyParser, parser_mod.PolicyIssue, parser_mod.ParseResult,
+    tree_mod.Policy, tree_mod.Rule, tree_mod.ActionSpec, tree_mod.FieldTest, tree_mod.HasAlert,
+    tree_mod.HasMark, tree_mod.CountCompare, tree_mod.SubnetBlocked, tree_mod.PhaseIs,
+    tree_mod.And, tree_mod.Or, tree_mod.Not,
 ]
 
 

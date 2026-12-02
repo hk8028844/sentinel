@@ -21,13 +21,13 @@ import sentinel.runner.defender as defender_mod
 import sentinel.runner.observation_builder as builder_mod
 import sentinel.dsl.policy_engine as engine_mod
 import sentinel.dsl.policy_parser as parser_mod
+import sentinel.dsl.policy_validator as validator_mod
 import sentinel.dsl.syntax_tree as tree_mod
 import sentinel.analysis.attack_paths as paths_mod
 
 MODULES = [
     action_mod, finding_mod, phase_mod, observation_mod, event_mod,
-    catalog_mod, defender_mod, builder_mod, engine_mod, parser_mod, tree_mod,
-    paths_mod,
+    catalog_mod, defender_mod, builder_mod, engine_mod, parser_mod, validator_mod, tree_mod,
 ]
 PUBLIC_DUNDERS = ("__init__", "__len__")
 
@@ -77,6 +77,7 @@ def test_the_collector_finds_the_public_api():
     assert "sentinel.dsl.policy_engine.PolicyEngine.decide" in names
     assert "sentinel.dsl.policy_parser.PolicyParser.parse_with_errors" in names
     assert "sentinel.analysis.attack_paths.AttackPathFinder.find_paths" in names
+    assert "sentinel.dsl.policy_validator.PolicyValidator.validate" in names
 
 
 @pytest.mark.parametrize("mod,qualified,fn", FUNCTIONS, ids=[q for _, q, _ in FUNCTIONS])
@@ -100,6 +101,7 @@ ADTS = [
     event_mod.SecurityEvent, catalog_mod.ActionCatalog, defender_mod.Defender,
     defender_mod.Move, defender_mod.SleepPolicy, builder_mod.ObservationBuilder,
     engine_mod.PolicyEngine, parser_mod.PolicyParser, parser_mod.PolicyIssue, parser_mod.ParseResult,
+    validator_mod.PolicyValidator,
     tree_mod.Policy, tree_mod.Rule, tree_mod.ActionSpec, tree_mod.FieldTest, tree_mod.HasAlert,
     tree_mod.HasMark, tree_mod.CountCompare, tree_mod.SubnetBlocked, tree_mod.PhaseIs,
     tree_mod.And, tree_mod.Or, tree_mod.Not,

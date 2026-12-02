@@ -45,6 +45,9 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
 | `AttackPathFinder.find_paths` | endpoints | distinct, equal, unreachable, unknown or invalid | zero-edge path when source equals target; no path gives an empty tuple |
 | | blocked routes | absent, one, all exits, reverse direction, duplicates, generator, non-edge; malformed pair or unknown endpoint | 0, 1 and 2 blocks; blocking A to B does not block B to A |
 | | graph and blocks | every directed graph without self-links on three nodes, every blocked subset of the six possible directed links, every endpoint pair | 64 graphs x 64 block sets x 9 endpoint pairs = 36,864 oracle comparisons |
+| `PolicyValidator` | policy against catalog | all ten example rules on a full catalog, Sleep-only on a minimal catalog; traffic action with no traffic labels, with only an `[Invalid]` label; host action missing from the catalog; subnet or host condition when the catalog has none; several problems at once | full catalog vs host-only vs minimal catalog |
+| | action | usable host and traffic actions, outside the catalog, Monitor (not permitted), non-Action, non-catalog | Monitor, an action on another subnet's host |
+| | validator in `PolicyEngine` | none given (default is used), a valid one, a stricter one, not a validator | None, "not a validator" |
 
 ## Whitebox tests
 

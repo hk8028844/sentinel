@@ -2,7 +2,7 @@ import pytest
 
 from sentinel.dsl.policy_engine import PolicyEngine
 from sentinel.dsl.policy_parser import PolicyParser
-from sentinel.dsl.policy_validator import PolicyValidator
+from sentinel.dsl.policy_validator import DSL_TO_TYPE, PERMITTED_TYPES, PolicyValidator
 from sentinel.dsl.syntax_tree import (
     ActionSpec,
     PhaseIs,
@@ -228,3 +228,37 @@ def test_policy_engine_accepts_optional_validator(validator, full_catalog):
 
     with pytest.raises(ValueError):
         PolicyEngine(good, full_catalog, validator="not a validator")
+# ---- Monitor is automatic, so it is not a permitted policy action ------------------------------
+
+def test_monitor_is_not_a_permitted_action(validator, full_catalog):
+    assert ActionType.MONITOR not in PERMITTED_TYPES
+    with pytest.raises(ValueError):
+        validator.validate_action(Action(ActionType.MONITOR), full_catalog)
+
+
+def test_every_action_the_dsl_can_express_is_permitted(validator, full_catalog):
+    assert set(PERMITTED_TYPES) == set(DSL_TO_TYPE.values())
+    for action in (Action(ActionType.SLEEP), Action(ActionType.REMOVE, H0),
+                   Action(ActionType.BLOCK_TRAFFIC, SUBNET, ADMIN)):
+        validator.validate_action(action, full_catalog)
+
+
+# ---- the engine validates by default -----------------------------------------------------------
+
+def test_engine_rejects_a_policy_the_catalog_cannot_run_even_without_a_validator():
+    bad = parse("rule b: when phase(1) do BlockTraffic(subnet);")
+    with pytest.raises(ValueError, match="no usable target"):
+        PolicyEngine(bad, ActionCatalog(HOST_ONLY_LABELS))
+
+
+def test_engine_accepts_a_valid_policy_without_passing_a_validator(full_catalog):
+    assert PolicyEngine(parse(TEN_RULES), full_catalog)._check_rep() is True
+
+
+def test_engine_uses_the_validator_it_is_given(full_catalog):
+    class Strict(PolicyValidator):
+        def validate(self, policy, catalog):
+            raise ValueError("strict validator says no")
+
+    with pytest.raises(ValueError, match="strict validator says no"):
+        PolicyEngine(parse(TEN_RULES), full_catalog, validator=Strict())

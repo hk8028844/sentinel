@@ -13,7 +13,6 @@ HOST_TYPES = (
     ActionType.RESTORE,
 )
 TRAFFIC_TYPES = (ActionType.BLOCK_TRAFFIC, ActionType.ALLOW_TRAFFIC)
-PERMITTED_TYPES = tuple(ActionType)
 DSL_TO_TYPE = {
     "Sleep": ActionType.SLEEP,
     "DeployDecoy": ActionType.DEPLOY_DECOY,
@@ -23,6 +22,9 @@ DSL_TO_TYPE = {
     "BlockTraffic": ActionType.BLOCK_TRAFFIC,
     "AllowTraffic": ActionType.ALLOW_TRAFFIC,
 }
+# Monitor is left out on purpose: CybORG runs it automatically every step, so a policy
+# never asks for it.
+PERMITTED_TYPES = tuple(DSL_TO_TYPE.values())
 
 
 class PolicyValidator:

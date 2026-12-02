@@ -10,7 +10,7 @@ from sentinel.model.observation import Observation
 from sentinel.runner.action_catalog import ActionCatalog
 
 
-class Policy(Protocol):
+class DefenderPolicy(Protocol):
     """Decides what a defender wants to do. The DSL engine will implement this."""
 
     def decide(self, observation: Observation) -> Action:
@@ -109,7 +109,7 @@ class Move:
 
 
 class Defender:
-    """One blue agent: a name, its ActionCatalog and a Policy.
+    """One blue agent: a name, its ActionCatalog and a DefenderPolicy.
 
     While the defender is busy (its last action is still running) CybORG drops any
     action it is sent, so the policy is not asked and Sleep is sent.
@@ -128,7 +128,7 @@ class Defender:
     and is not copied, because it is behaviour, not data; the Defender never returns it.
     """
 
-    def __init__(self, agent: str, catalog: ActionCatalog, policy: Policy) -> None:
+    def __init__(self, agent: str, catalog: ActionCatalog, policy: DefenderPolicy) -> None:
         """Creates a defender.
 
         Requires: agent is a non-empty string, catalog is an ActionCatalog and policy

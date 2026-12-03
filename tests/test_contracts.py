@@ -28,6 +28,7 @@ import sentinel.dsl.syntax_tree as tree_mod
 
 MODULES = [
     action_mod, finding_mod, phase_mod, observation_mod, event_mod,
+    message_mod, codec_mod,
     catalog_mod, defender_mod, builder_mod, engine_mod, parser_mod, validator_mod, tree_mod,
 ]
 PUBLIC_DUNDERS = ("__init__", "__len__")

@@ -1,0 +1,42 @@
+# Sentinel defender policy: 10 rules in the Sentinel little language.
+#
+# How to read this file
+#   * Rules are tried from top to bottom. The FIRST rule whose condition holds wins.
+#   * `host` and `subnet` stand for "one host / one subnet that this defender owns".
+#     The engine tries each of them in turn and uses the first one that makes the rule fire.
+#   * If no rule fires, the defender sleeps.
+#   * Monitor is not used: CybORG runs it automatically every step.
+#
+# Marks are kept by the engine: decoyed, analysed, flagged, removed.
+#   flagged  = a finished Analyse found a suspicious file on that host.
+#   Restore wipes every mark of its host.
+
+# 1. Put a decoy on every host that has none yet.
+rule decoy_first: when not decoyed(host) do DeployDecoy(host);
+
+# 2. A host raised an alert and we have not looked at it yet: analyse it.
+rule analyse_new: when alert(host) and not analysed(host) do Analyse(host);
+
+# 3. One host shows activity on 3 or more different ports: it looks like a probe.
+rule analyse_probe: when alert(host, ports >= 3) do Analyse(host);
+
+# 4. More than 5 connections on port 22 (SSH) on one host: a flood, remove the session.
+rule remove_flood: when alert(host, connections > 5, port == 22) do Remove(host);
+
+# 5. Analyse found suspicious files and we have not removed anything yet: remove.
+rule remove_flagged: when flagged(host) and not removed(host) do Remove(host);
+
+# 6. A flagged host also shows a process id in its alert: restore it.
+rule restore_pid: when alert(host, has_pid) and flagged(host) do Restore(host);
+
+# 7. We removed the red session but the host is still flagged: restore it.
+rule restore_again: when flagged(host) and removed(host) do Restore(host);
+
+# 8. Two or more flagged hosts in a subnet: cut its traffic (not in mission phase 1).
+rule block_spread: when flagged_count(subnet) >= 2 and not phase(1) do BlockTraffic(subnet);
+
+# 9. A blocked subnet has no flagged hosts left: open it again.
+rule allow_clear: when blocked(subnet) and flagged_count(subnet) == 0 do AllowTraffic(subnet);
+
+# 10. Nothing is alerting: rest.
+rule rest: when not alert() do Sleep;

@@ -91,3 +91,29 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
   logs for equal recording sequences, and records decisions from the real Defender.
 - The contract checks include `AuditEntry` and `AuditLog`; the representation-exposure
   checks include `AuditEntry` alongside the existing immutable value objects.
+
+
+## Policy rules (FR-25): `tests/test_policy_rules.py`
+
+The policy file `policies/defender_rules.sentinel` holds 10 rules. The first matching rule
+wins, so rule 1 would hide the others in a whole-file run. Each rule is therefore tested
+alone (a policy holding only that rule, taken from the real file) on small observations
+shaped like the real CybORG ones. Each rule has a case where it fires and at least one
+case where it must not fire, placed just on the other side of its threshold.
+
+| Rule | Fires when | Must not fire when | Boundary values |
+|---|---|---|---|
+| 1 `decoy_first` | a host has no decoy | every host has one | 0, 1 and 2 finished decoys |
+| 2 `analyse_new` | a host alerts and was not analysed | already analysed; no alert | analysed or not |
+| 3 `analyse_probe` | one host shows 3 or more different ports | 2 ports; 3 events on one port | 2 and 3 distinct ports |
+| 4 `remove_flood` | more than 5 connections on port 22 | exactly 5; 6 on port 80 | 5 and 6 connections |
+| 5 `remove_flagged` | host flagged and not removed | not flagged; already removed | removed or not |
+| 6 `restore_pid` | flagged host with a PID in its alert | not flagged; alert without PID | PID or no PID |
+| 7 `restore_again` | flagged and already removed | not removed yet; after a Restore | remove then restore |
+| 8 `block_spread` | 2 or more flagged hosts, phase 0 or 2 | 1 flagged host; phase 1 | 1 and 2 flagged hosts; phases 0, 1, 2 |
+| 9 `allow_clear` | subnet blocked, no flagged hosts | nothing blocked; hosts still flagged | blocked or not |
+| 10 `rest` | the observation has no alerts | the observation has an alert | with and without events |
+
+Whole-file checks: the file parses with no issues, holds the 10 rules in order, uses every
+action name except Monitor, passes the validator for a real catalog, and rule order decides
+(an alert on a fresh engine gives `DeployDecoy`, not `Analyse`).

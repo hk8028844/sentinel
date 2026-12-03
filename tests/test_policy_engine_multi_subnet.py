@@ -1,7 +1,6 @@
 """A defender that owns several subnets (agent 4 owns three HQ subnets) must treat
 `subnet` as a variable, like `host`, instead of always using its first subnet."""
 
-import pytest
 
 from sentinel.dsl.policy_engine import PolicyEngine
 from sentinel.dsl.policy_parser import PolicyParser

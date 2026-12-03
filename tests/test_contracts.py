@@ -18,6 +18,7 @@ import sentinel.model.message as message_mod
 import sentinel.model.mission_phase as phase_mod
 import sentinel.model.observation as observation_mod
 import sentinel.model.security_event as event_mod
+import sentinel.report.audit_log as audit_mod
 import sentinel.runner.action_catalog as catalog_mod
 import sentinel.runner.defender as defender_mod
 import sentinel.runner.observation_builder as builder_mod
@@ -27,6 +28,7 @@ import sentinel.dsl.policy_validator as validator_mod
 import sentinel.dsl.syntax_tree as tree_mod
 
 MODULES = [
+    audit_mod,
     action_mod, finding_mod, phase_mod, observation_mod, event_mod,
     message_mod, codec_mod,
     catalog_mod, defender_mod, builder_mod, engine_mod, parser_mod, validator_mod, tree_mod,
@@ -78,6 +80,8 @@ def test_the_collector_finds_the_public_api():
     assert "sentinel.runner.action_catalog.ActionCatalog.index_or_sleep" in names
     assert "sentinel.runner.defender.Defender.choose" in names
     assert "sentinel.model.mission_phase.mission_phase" in names
+    assert "sentinel.report.audit_log.AuditLog.record" in names
+    assert "sentinel.report.audit_log.AuditLog.entries" in names
     assert "sentinel.dsl.policy_engine.PolicyEngine.decide" in names
     assert "sentinel.dsl.policy_parser.PolicyParser.parse_with_errors" in names
     assert "sentinel.dsl.policy_validator.PolicyValidator.validate" in names
@@ -104,6 +108,7 @@ ADTS = [
     action_mod.Action, finding_mod.FileFinding, observation_mod.Observation,
     event_mod.SecurityEvent, catalog_mod.ActionCatalog, defender_mod.Defender,
     defender_mod.Move, defender_mod.SleepPolicy, builder_mod.ObservationBuilder,
+    audit_mod.AuditEntry, audit_mod.AuditLog,
     engine_mod.PolicyEngine, parser_mod.PolicyParser, parser_mod.PolicyIssue, parser_mod.ParseResult,
     validator_mod.PolicyValidator,
     tree_mod.Policy, tree_mod.Rule, tree_mod.ActionSpec, tree_mod.FieldTest, tree_mod.HasAlert,

@@ -14,6 +14,7 @@ from sentinel.model.finding import FileFinding
 from sentinel.model.message import Message
 from sentinel.model.observation import Observation
 from sentinel.model.security_event import SecurityEvent
+from sentinel.report.audit_log import AuditEntry
 from sentinel.runner.action_catalog import ActionCatalog
 from sentinel.runner.defender import Defender, Move, SleepPolicy
 from sentinel.runner.observation_builder import ObservationBuilder
@@ -34,6 +35,7 @@ VALUE_OBJECTS = [
     FINDING,
     OBS,
     Move(3, Action(ActionType.SLEEP)),
+    AuditEntry(step=1, agent=A, action=Action(ActionType.SLEEP), reason="No alerts"),
 ]
 
 

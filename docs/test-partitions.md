@@ -19,6 +19,9 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
 | | target / source | missing, empty, wrong type, valid, same subnet twice | None, "", 5 |
 | `FileFinding` | density | below 0, 0 to 1, above 1, string, None, bool | -0.1, 0, 1, 1.1 |
 | | step, host, name, path | negative or bool step; empty or non-string host and name; non-string path | -1, 1.5, True, "", None |
+| `Message` | sender / payload | the five blue IDs, unknown ID; tuple of 8 bools, mutable list, wrong length or element type | empty text, blue_agent_5, 0, 7, 8 and 9 bits |
+| `MessageCodec.encode/decode` | payload bits | bools, integer 0/1; non-binary integers, floats, text, None | all 256 payload patterns round-trip for all five sender IDs; -1, 0, 1, 2, 0.0 and 1.0 |
+| `MessageCodec.pack/unpack` | block / sender context | empty, partial, full; oversized, repeated sender, unknown sender, mismatched lengths | 0, 1, 4 and 5 messages; all five receivers' full blocks; all-zero payloads remain present |
 | `Observation` | phase | outside 0..2, 0, 1, 2, bool, string | -1, 0, 2, 3, True |
 | | success | the 4 values, other text, None, wrong case | "", "MAYBE", "true" |
 | | events / findings / messages | tuple of the right element type, list (invalid), wrong element, message of 7 bits, 8 bits, non-bool bits | 7 and 8 bits, four messages |
@@ -53,6 +56,11 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
 - `test_rep_exposure.py`: no field holds mutable data; getters return tuples; a list passed
   to a constructor is copied (`ActionCatalog`) or rejected (`Observation`); changing the raw
   dictionary after `build` leaves the Observation unchanged.
+- `test_messages.py`: breaks a Message's sender and payload to check invariant assertions
+  before encoding. Mutable lists passed into decoding or block operations are copied;
+  decoded messages survive later changes to those inputs. Tests also unpack real
+  ObservationBuilder results and handle the absent message field at reset. Message and
+  MessageCodec are included in contract checks, and Message in immutable-field checks.
 - `test_contracts.py`: every public function has Requires, Ensures, Args, Returns and
   Raises where they apply, and every ADT documents its abstraction function, rep invariant
   and exposure.

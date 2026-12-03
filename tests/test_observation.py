@@ -44,7 +44,7 @@ def test_rejects_bad_agent(agent):
         make(agent=agent)
 
 
-@pytest.mark.parametrize("phase", [-1, 3, "0", None, True])
+@pytest.mark.parametrize("phase", [-1, 3, "0", None, True, 0.0, 1.0, 2.0])
 def test_rejects_bad_phase(phase):
     with pytest.raises(ValueError):
         make(phase=phase)

@@ -151,6 +151,30 @@ analysis lifetime (the same bool-as-int mistake as BUG-3).
 `tests/test_policy_engine.py`, and the `_ttl = True` case in
 `tests/test_check_rep.py::test_engine_decide_asserts_the_rep`.
 
+## BUG-8: Observation accepted a float as its mission phase
+
+**Symptom and reproduction.** Construct `Observation(step=1, agent="blue_agent_0",
+phase=1.0)`. It stores `1.0` even though the phase is an integer field.
+
+**Cause.** Python compares `1.0` equal to `1`, so the membership check passed.
+
+**Fix and guard.** Check the integer type as well as the range, while still rejecting
+bools. `test_rejects_bad_phase` checks `0.0`, `1.0` and `2.0` alongside the existing
+invalid values. Integer phases `0`, `1` and `2` remain valid.
+
+## BUG-9: ObservationBuilder silently changed invalid message bits
+
+**Symptom and reproduction.** Build an observation with `{"message": [[2] + [0] * 7]}`.
+The first bit came out as `True`, hiding the invalid input. A string such as `"0"`
+also became `True`.
+
+**Cause.** The builder passed each value directly to `bool()` before checking it.
+
+**Fix and guard.** Normalize simulator arrays to Python values, check that each bit
+is a bool or an integer `0` or `1`, then copy the rows into tuples. The builder raises
+`ValueError` for malformed messages. `test_rejects_nonbinary_message_values` checks
+invalid bits, and the existing binary-message tests verify that valid bits are preserved.
+
 ## Investigated, not a bug: our phase differs from CybORG's variable by one step
 
 `check_observations.py` showed our phase one step ahead of `env.unwrapped...mission_phase`
@@ -166,3 +190,30 @@ made. The reasoning is recorded in the `mission_phase.py` module docstring.
   table, so `pip install -e .` failed (found in review of the DSL branch).
 - `scripts/setup_antrl.ps1` was misspelled against the README (renamed).
 - `defender.Policy` (the protocol) and `syntax_tree.Policy` (the AST) shared a name; the protocol is now `DefenderPolicy`, as in the UML.
+
+## AuditLog development: check a damaged lock before using it
+
+**Reproduce.** The whitebox test replaces `AuditLog._lock` with None, False or an
+unrelated object, then calls `record()` or `entries()`. The first implementation raised
+AttributeError instead of the invariant's AssertionError in all six cases.
+
+**Localize.** Both methods tried entering the lock before `_check_rep()` checked its type.
+
+**Fix and guard.** Assert the lock type before entering it, then check the complete
+representation while holding the lock. The six cases in
+`test_public_log_operations_detect_a_broken_lock` now pass.
+
+## AuditLog development: recording cost grew with the square of the log
+
+**Reproduce.** Record 500 entries (0.11 s), then 2,500, which is one episode of five defenders
+over 500 steps: 2.7 s. The time grows with the square of the number of entries.
+
+**Localize.** `record()` called `_check_rep()`, which re-validated every stored entry (and each
+entry's Action) at the start and end of every call, about n*n/2 entry checks in total.
+
+**Fix.** Entries are immutable and validated when created and appended, so `record()` now checks the
+structure and the newest entry only. `entries()` still audits every stored entry.
+
+**Guard.** `test_recording_cost_grows_linearly_not_quadratically` counts entry checks, so it is
+deterministic and has no timing. `test_entries_audits_every_stored_entry_not_only_the_newest`
+shows that damage to an older entry is still caught. 25,000 records now take 0.14 s.

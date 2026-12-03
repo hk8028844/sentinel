@@ -27,6 +27,17 @@ classDiagram
         +remote_port int
         +pid int
     }
+    class Message {
+        <<immutable>>
+        +sender str
+        +payload tuple~bool~
+    }
+    class MessageCodec {
+        +encode(message) tuple~bool~
+        +decode(sender, payload) Message
+        +pack(messages) tuple
+        +unpack(block, senders) tuple~Message~
+    }
     class FileFinding {
         <<immutable>>
         +step int
@@ -80,10 +91,27 @@ classDiagram
         +agent str
         +choose(observation) Move
     }
+    class AuditEntry {
+        <<immutable>>
+        +step int
+        +agent str
+        +action Action
+        +reason str
+        +replaced bool
+        +skipped bool
+        +sent_action Action
+    }
+    class AuditLog {
+        -_entries list~AuditEntry~
+        -_lock Lock
+        +record(entry) None
+        +entries() tuple~AuditEntry~
+    }
 
     Action --> ActionType
     Observation o-- SecurityEvent
     Observation o-- FileFinding
+    MessageCodec ..> Message : creates and reads
     ObservationBuilder ..> Observation : creates
     ObservationBuilder ..> SecurityEvent : creates
     ObservationBuilder ..> FileFinding : creates
@@ -95,7 +123,45 @@ classDiagram
     Defender ..> Observation : reads
     Defender ..> Move : creates
     Move --> Action
+    AuditEntry --> Action
+    AuditLog o-- AuditEntry
 ```
+
+## Audit log (FR-22)
+
+`sentinel.report.audit_log` provides `AuditEntry` and `AuditLog`. Entries retain the
+requested `action`, the caller's short `reason`, and the Move's `replaced` / `skipped`
+flags. `sent_action` returns Sleep when a request was replaced, so reports can show
+both the original request and what was actually sent. A skipped entry must request
+Sleep, matching the Defender's busy handling.
+
+The future runner can record a decision after `defender.choose(observation)`:
+
+```python
+from sentinel.report.audit_log import AuditEntry, AuditLog
+
+log = AuditLog()  # one log per episode, created outside the step loop
+move = defender.choose(observation)
+log.record(AuditEntry(
+    step=observation.step,
+    agent=observation.agent,
+    action=move.action,
+    reason="Previous action is running" if move.skipped else "Sleep baseline",
+    replaced=move.replaced,
+    skipped=move.skipped,
+))
+snapshot = log.entries()
+```
+
+The example reason is for SleepPolicy; other callers supply their own short reason,
+including why a request was replaced. The log does not generate policy explanations.
+
+Recording and snapshots use one lock. Entries are immutable, and snapshots are tuples
+that remain unchanged after later appends. The log preserves recording order and
+includes no wall-clock timestamps. Concurrent calls are ordered by lock acquisition;
+the future runner must collect decisions and record them in a fixed defender order
+when equal seeded runs need equal logs. This feature does not add an episode runner,
+file output, or the full concurrency stress harness.
 
 ## Run-time flow of one defender step
 
@@ -121,6 +187,54 @@ sequenceDiagram
     end
 ```
 
+## Messages and codec (FR-14)
+
+`sentinel.model.message.Message` is a frozen value holding a blue-agent sender ID and
+exactly eight bools. `sentinel.comm.message_codec.MessageCodec` is stateless and provides:
+
+- `encode(message)`: the eight-bit tuple, without sender metadata.
+- `decode(sender, payload)`: a Message from eight Python bools or integers 0/1.
+- `pack(messages)`: a tuple of payloads preserving the supplied message order.
+- `unpack(block, senders)`: Messages using an explicit sender ID for each payload.
+
+The codec supports the SRS's full four-message block, plus empty and partial blocks.
+Every block has at most four distinct senders. Empty inputs represent absent messages;
+an all-zero payload is retained as a Message and has no hardcoded policy meaning.
+The payload bits are preserved without reserving bits for an invented policy protocol.
+
+The [official CC4 tutorial](https://cage-challenge.github.io/cage-challenge-4/pages/tutorials/01_Getting_Started/2_Getting_Started/)
+shows four incoming eight-bit arrays and identifies their senders outside the payload.
+The [simulation controller](https://github.com/cage-challenge/cage-challenge-4/blob/main/CybORG/Simulator/SimulationController.py)
+sends payloads in sorted sender order to connected agents. The future adapter must
+provide the actual sender list; a partial block must not be labelled by simply taking
+the first N of the other defenders. Supplying the receiver's own ID as a sender is a
+routing error for the future adapter or MessageBus to reject.
+
+`Observation.messages` remains a tuple of raw bit tuples. MessageCodec can decode those
+normalized tuples without changing the existing observation API. For a full block
+received by blue_agent_1, with sender order established by the adapter:
+
+```python
+from sentinel.comm.message_codec import MessageCodec
+
+codec = MessageCodec()
+senders = ("blue_agent_0", "blue_agent_2", "blue_agent_3", "blue_agent_4")
+messages = codec.unpack(observation.messages, senders)
+assert codec.pack(messages) == observation.messages
+```
+
+Message construction rejects mutable payloads. Decoding copies lists into bool tuples,
+and rejects invalid values such as 2, -1, strings or floats rather than coercing them
+through truthiness. NumPy arrays are normalized by the adapter or ObservationBuilder
+before decoding; the codec has no NumPy dependency.
+
+For outgoing messages, encode one Message per sending agent. The
+[BlueFixedActionWrapper](https://github.com/cage-challenge/cage-challenge-4/blob/main/CybORG/Agents/Wrappers/BlueFixedActionWrapper.py)
+expects NumPy arrays and calls `astype(bool)`, so the future EnvAdapter must convert
+the tuple with `np.asarray(codec.encode(message), dtype=bool)` before passing it to
+`env.step(..., messages=...)`. `pack()` represents a received block, not that outgoing
+dictionary. Delivery, mailboxes and scheduling remain part of the later MessageBus
+and runner features.
 
 ## DSL classes
 

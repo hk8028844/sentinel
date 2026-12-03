@@ -12,8 +12,10 @@ import pytest
 from sentinel.analysis.attack_paths import AttackPathFinder
 from sentinel.model.action import Action, ActionType
 from sentinel.model.finding import FileFinding
+from sentinel.model.message import Message
 from sentinel.model.observation import Observation
 from sentinel.model.security_event import SecurityEvent
+from sentinel.report.audit_log import AuditEntry
 from sentinel.runner.action_catalog import ActionCatalog
 from sentinel.runner.defender import Defender, Move, SleepPolicy
 from sentinel.runner.observation_builder import ObservationBuilder
@@ -28,12 +30,14 @@ FINDING = FileFinding(step=1, host=H, name="escalate.sh", path="/tmp/", density=
 OBS = Observation(step=1, agent=A, phase=0, success="TRUE", last_action="Sleep",
                   events=(EVENT,), findings=(FINDING,), messages=(BITS,) * 4)
 VALUE_OBJECTS = [
+    Message("blue_agent_0", BITS),
     Action(ActionType.BLOCK_TRAFFIC, "a_subnet", "b_subnet"),
     EVENT,
     AttackPathFinder({"a": ["b"], "b": []}),
     FINDING,
     OBS,
     Move(3, Action(ActionType.SLEEP)),
+    AuditEntry(step=1, agent=A, action=Action(ActionType.SLEEP), reason="No alerts"),
 ]
 
 

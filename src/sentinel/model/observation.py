@@ -23,7 +23,7 @@ class Observation:
         just reported, and the four 8-bit messages from the other defenders.
 
     Rep invariant:
-      - step >= 0 (not a bool), agent is a non-empty string, phase is 0, 1 or 2.
+      - step >= 0 (not a bool), agent is a non-empty string, phase is an int in 0..2.
       - success is one of TRUE, FALSE, UNKNOWN, IN_PROGRESS.
       - last_action is None or a non-empty string (the label of the action that
         just finished, such as 'Analyse host_0').
@@ -54,8 +54,8 @@ class Observation:
             return "step must be an integer >= 0"
         if not isinstance(self.agent, str) or not self.agent:
             return "agent must be a non-empty string"
-        if isinstance(self.phase, bool) or self.phase not in (0, 1, 2):
-            return "phase must be 0, 1 or 2"
+        if not isinstance(self.phase, int) or isinstance(self.phase, bool) or self.phase not in (0, 1, 2):
+            return "phase must be an integer from 0 to 2"
         if self.success not in SUCCESS_VALUES:
             return f"success must be one of {SUCCESS_VALUES}"
         if self.last_action is not None and (

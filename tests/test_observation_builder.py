@@ -184,6 +184,22 @@ def test_rejects_a_message_that_is_not_eight_bits(builder):
         builder.build(raw_with(message=[[False] * 7]), A, 1)
 
 
+@pytest.mark.parametrize("bit", [-1, 2, "0", 1.0, None])
+def test_rejects_nonbinary_message_values(builder, bit):
+    with pytest.raises(ValueError, match="message bits"):
+        builder.build(raw_with(message=[[bit] + [0] * 7]), A, 1)
+
+
+def test_accepts_array_like_message_rows(builder):
+    class MessageRow:
+        def tolist(self):
+            return [True] + [False] * 7
+
+    assert builder.build(raw_with(message=[MessageRow()]), A, 1).messages == (
+        (True,) + (False,) * 7,
+    )
+
+
 # ---- skipping what we cannot use --------------------------------------------------------------
 
 def test_host_entry_without_an_ip_is_skipped(builder):

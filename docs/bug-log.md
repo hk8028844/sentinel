@@ -151,6 +151,30 @@ analysis lifetime (the same bool-as-int mistake as BUG-3).
 `tests/test_policy_engine.py`, and the `_ttl = True` case in
 `tests/test_check_rep.py::test_engine_decide_asserts_the_rep`.
 
+## BUG-8: Observation accepted a float as its mission phase
+
+**Symptom and reproduction.** Construct `Observation(step=1, agent="blue_agent_0",
+phase=1.0)`. It stores `1.0` even though the phase is an integer field.
+
+**Cause.** Python compares `1.0` equal to `1`, so the membership check passed.
+
+**Fix and guard.** Check the integer type as well as the range, while still rejecting
+bools. `test_rejects_bad_phase` checks `0.0`, `1.0` and `2.0` alongside the existing
+invalid values. Integer phases `0`, `1` and `2` remain valid.
+
+## BUG-9: ObservationBuilder silently changed invalid message bits
+
+**Symptom and reproduction.** Build an observation with `{"message": [[2] + [0] * 7]}`.
+The first bit came out as `True`, hiding the invalid input. A string such as `"0"`
+also became `True`.
+
+**Cause.** The builder passed each value directly to `bool()` before checking it.
+
+**Fix and guard.** Normalize simulator arrays to Python values, check that each bit
+is a bool or an integer `0` or `1`, then copy the rows into tuples. The builder raises
+`ValueError` for malformed messages. `test_rejects_nonbinary_message_values` checks
+invalid bits, and the existing binary-message tests verify that valid bits are preserved.
+
 ## Investigated, not a bug: our phase differs from CybORG's variable by one step
 
 `check_observations.py` showed our phase one step ahead of `env.unwrapped...mission_phase`

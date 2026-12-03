@@ -91,22 +91,6 @@ classDiagram
         +agent str
         +choose(observation) Move
     }
-    class AuditEntry {
-        <<immutable>>
-        +step int
-        +agent str
-        +action Action
-        +reason str
-        +replaced bool
-        +skipped bool
-        +sent_action Action
-    }
-    class AuditLog {
-        -_entries list~AuditEntry~
-        -_lock Lock
-        +record(entry) None
-        +entries() tuple~AuditEntry~
-    }
 
     Action --> ActionType
     Observation o-- SecurityEvent
@@ -123,45 +107,7 @@ classDiagram
     Defender ..> Observation : reads
     Defender ..> Move : creates
     Move --> Action
-    AuditEntry --> Action
-    AuditLog o-- AuditEntry
 ```
-
-## Audit log (FR-22)
-
-`sentinel.report.audit_log` provides `AuditEntry` and `AuditLog`. Entries retain the
-requested `action`, the caller's short `reason`, and the Move's `replaced` / `skipped`
-flags. `sent_action` returns Sleep when a request was replaced, so reports can show
-both the original request and what was actually sent. A skipped entry must request
-Sleep, matching the Defender's busy handling.
-
-The future runner can record a decision after `defender.choose(observation)`:
-
-```python
-from sentinel.report.audit_log import AuditEntry, AuditLog
-
-log = AuditLog()  # one log per episode, created outside the step loop
-move = defender.choose(observation)
-log.record(AuditEntry(
-    step=observation.step,
-    agent=observation.agent,
-    action=move.action,
-    reason="Previous action is running" if move.skipped else "Sleep baseline",
-    replaced=move.replaced,
-    skipped=move.skipped,
-))
-snapshot = log.entries()
-```
-
-The example reason is for SleepPolicy; other callers supply their own short reason,
-including why a request was replaced. The log does not generate policy explanations.
-
-Recording and snapshots use one lock. Entries are immutable, and snapshots are tuples
-that remain unchanged after later appends. The log preserves recording order and
-includes no wall-clock timestamps. Concurrent calls are ordered by lock acquisition;
-the future runner must collect decisions and record them in a fixed defender order
-when equal seeded runs need equal logs. This feature does not add an episode runner,
-file output, or the full concurrency stress harness.
 
 ## Run-time flow of one defender step
 

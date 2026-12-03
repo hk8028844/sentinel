@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from typing import Optional
 
 from sentinel.model.finding import FileFinding
+from sentinel.model.message import MESSAGE_BITS
 from sentinel.model.security_event import SecurityEvent
 
 SUCCESS_VALUES = ("TRUE", "FALSE", "UNKNOWN", "IN_PROGRESS")
-MESSAGE_BITS = 8
 
 
 @dataclass(frozen=True)

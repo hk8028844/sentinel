@@ -9,6 +9,7 @@ from enum import Enum
 
 import pytest
 
+from sentinel.analysis.attack_paths import AttackPathFinder
 from sentinel.model.action import Action, ActionType
 from sentinel.model.finding import FileFinding
 from sentinel.model.message import Message
@@ -32,6 +33,7 @@ VALUE_OBJECTS = [
     Message("blue_agent_0", BITS),
     Action(ActionType.BLOCK_TRAFFIC, "a_subnet", "b_subnet"),
     EVENT,
+    AttackPathFinder({"a": ["b"], "b": []}),
     FINDING,
     OBS,
     Move(3, Action(ActionType.SLEEP)),
@@ -167,3 +169,36 @@ def test_a_move_cannot_change_the_action_it_carries():
         move.action.target = "x"
     with pytest.raises(dataclasses.FrozenInstanceError):
         move.index = 0
+
+
+def test_finder_copies_the_graph_and_nested_neighbor_lists():
+    graph = {"a": ["b"], "b": ["c"], "c": []}
+    finder = AttackPathFinder(graph)
+    graph["a"].clear()
+    graph["b"].append("a")
+    graph.clear()
+    assert finder.find_paths("a", "c") == (("a", "b", "c"),)
+
+
+def test_finder_does_not_modify_or_retain_blocked_routes():
+    graph = {"a": ["b"], "b": []}
+    blocks = [["a", "b"]]
+    finder = AttackPathFinder(graph)
+    blocked_result = finder.find_paths("a", "b", blocks)
+    assert graph == {"a": ["b"], "b": []}
+    assert blocks == [["a", "b"]]
+    blocks[0].clear()
+    blocks.clear()
+    assert blocked_result == ()
+    assert finder.find_paths("a", "b", blocks) == (("a", "b"),)
+
+
+def test_paths_are_immutable_and_do_not_change_after_other_searches():
+    finder = AttackPathFinder({"a": ["b"], "b": []})
+    paths = finder.find_paths("a", "b")
+    with pytest.raises(TypeError):
+        paths[0] = ("a",)
+    with pytest.raises(TypeError):
+        paths[0][0] = "other"
+    assert finder.find_paths("b", "a") == ()
+    assert paths == (("a", "b"),)

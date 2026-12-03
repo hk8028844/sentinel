@@ -54,12 +54,26 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
 | | blocked sources | none, one blocked, all blocked | first unblocked source, second source after the first block |
 | | defender | one subnet, three subnets | agent 0 style and agent 4 style catalogs |
 | `condition_uses_host/subnet` | tree | leaf with and without the placeholder, nested And/Or/Not, depth 0, 1, 2, 10, 200, not a Condition | depth 0 and 200 |
+| `AttackPathFinder` | topology | empty, singleton, chain, branching, disconnected, directed cycle, self-link, repeated link; invalid mapping, name, neighbors or undeclared endpoint | 0, 1 and 9 subnets; duplicate links yield one path |
+| `AttackPathFinder.find_paths` | endpoints | distinct, equal, unreachable, unknown or invalid | zero-edge path when source equals target; no path gives an empty tuple |
+| | blocked routes | absent, one, all exits, reverse direction, duplicates, generator, non-edge; malformed pair or unknown endpoint | 0, 1 and 2 blocks; blocking A to B does not block B to A |
+| | graph and blocks | every directed graph without self-links on three nodes, every blocked subset of the six possible directed links, every endpoint pair | 64 graphs x 64 block sets x 9 endpoint pairs = 36,864 oracle comparisons |
 | `PolicyValidator` | policy against catalog | all ten example rules on a full catalog, Sleep-only on a minimal catalog; traffic action with no traffic labels, with only an `[Invalid]` label; host action missing from the catalog; subnet or host condition when the catalog has none; several problems at once | full catalog vs host-only vs minimal catalog |
 | | action | usable host and traffic actions, outside the catalog, Monitor (not permitted), non-Action, non-catalog | Monitor, an action on another subnet's host |
 | | validator in `PolicyEngine` | none given (default is used), a valid one, a stricter one, not a validator | None, "not a validator" |
 
 ## Whitebox tests
 
+- `test_check_rep.py`: corrupts the finder's immutable graph representation (container,
+  entry shape, names, duplicate links and undeclared neighbors) and checks that search
+  fails with an invariant assertion.
+- `test_rep_exposure.py`: mutates the original graph and neighbor lists after construction,
+  verifies that blocks and the topology are unchanged by search, and checks that results
+  and the finder cannot be mutated. Later searches cannot change earlier results.
+- `test_attack_paths_exhaustive.py`: compares recursive search with an independent oracle
+  that enumerates permutations. Simultaneous searches on one finder use different block
+  sets without sharing search state. Self-links and a nine-subnet chain have separate
+  examples in `test_attack_paths.py`.
 - `test_check_rep.py`: breaks the representation from inside and checks that every public
   method of `ActionCatalog`, `Observation`, `Action`, `Defender` and `ObservationBuilder`
   fails an assertion.

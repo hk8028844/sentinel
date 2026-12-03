@@ -111,6 +111,8 @@ class AuditLog:
     Rep invariant:
       - _entries is a list containing only valid AuditEntry objects.
       - _lock is a threading lock protecting every read and write of _entries.
+      Cost: record() checks the structure and the newest entry (constant time) so that
+      recording a whole episode stays linear; entries() re-checks every entry.
 
     Representation exposure: none. Storage starts as a fresh private list. record()
     accepts immutable entries and entries() returns a tuple snapshot. The private list
@@ -129,12 +131,18 @@ class AuditLog:
         with self._lock:
             assert self._check_rep()
 
-    def _check_rep(self) -> bool:
-        """Checks the invariant; callers hold _lock when the log may be shared."""
+    def _check_rep(self, full: bool = False) -> bool:
+        """Checks the invariant; callers hold _lock when the log may be shared.
+
+        Entries are immutable and are validated when they are created and again when they
+        are appended, so a quick check only needs the structure and the newest entry
+        (constant time). full=True re-checks every stored entry (linear time).
+        """
         assert isinstance(self._lock, _LOCK_TYPE), "lock must be a threading lock"
         assert isinstance(self._entries, list), "entries must be stored in a list"
+        checked = self._entries if full else self._entries[-1:]
         assert all(
-            isinstance(item, AuditEntry) and item._check_rep() for item in self._entries
+            isinstance(item, AuditEntry) and item._check_rep() for item in checked
         ), "entries must contain only valid AuditEntry objects"
         return True
 
@@ -172,7 +180,7 @@ class AuditLog:
         """
         assert isinstance(self._lock, _LOCK_TYPE), "lock must be a threading lock"
         with self._lock:
-            assert self._check_rep()
+            assert self._check_rep(full=True)
             result = tuple(self._entries)
-            assert self._check_rep()
+            assert self._check_rep(full=True)
             return result

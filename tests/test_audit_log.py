@@ -258,3 +258,33 @@ def test_concurrent_writers_and_readers_preserve_entries_and_snapshots():
     for writer_snapshots in snapshots:
         for snapshot in writer_snapshots:
             assert snapshot == final[:len(snapshot)]
+def test_recording_cost_grows_linearly_not_quadratically(monkeypatch):
+    # One episode has 5 defenders x 500 steps = 2500 entries. Re-checking every stored
+    # entry on every record() would cost about n*n/2 entry checks (3 million here).
+    calls = {"count": 0}
+    original = AuditEntry._check_rep
+
+    def counting(self):
+        calls["count"] += 1
+        return original(self)
+
+    monkeypatch.setattr(AuditEntry, "_check_rep", counting)
+    log = AuditLog()
+    n = 400
+    for step in range(n):
+        log.record(entry(step=step % 50))
+    assert calls["count"] <= 10 * n
+    calls["count"] = 0
+    assert len(log.entries()) == n
+    assert calls["count"] >= n          # entries() still audits every stored entry
+
+
+def test_entries_audits_every_stored_entry_not_only_the_newest():
+    log = AuditLog()
+    first, second = entry(step=0), entry(step=1)
+    log.record(first)
+    log.record(second)
+    object.__setattr__(first, "reason", "")          # damage the OLDER entry
+    log.record(entry(step=2))                         # quick check only looks at the newest
+    with pytest.raises(AssertionError):
+        log.entries()

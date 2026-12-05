@@ -1,4 +1,41 @@
 # Sentinel
+
+
+Rule-based defender agents for the CAGE Challenge 4 network simulator (CybORG), plus a small
+policy language (the "Sentinel language") in which the defender rules are written.
+
+## Set up and run the tests
+
+Requirements: Python 3.10. Java is only needed to regenerate the parser (see below).
+
+    python -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    pip install -e .
+    pip install pytest
+    python -m pytest
+
+The tests do not need CybORG. Scripts that run the real simulator use the separate CybORG
+virtual environment in `cage-challenge-4`.
+
+## The policy language (Assignment 2)
+
+The defender's rules live in `policies/defender_rules.sentinel`: 10 rules, each written as
+
+    rule NAME: when <condition> do <action>;
+
+The first rule whose condition holds wins. `docs/little-language-writeup.md` explains the
+grammar, the syntax tree, the evaluation, and why a little language suits this problem.
+`tests/test_policy_rules.py` holds one test per rule.
+
+Load and run the file from Python:
+
+    from sentinel.dsl.policy_parser import PolicyParser
+    from sentinel.dsl.policy_engine import PolicyEngine
+
+    policy = PolicyParser().parse_file("policies/defender_rules.sentinel")
+    engine = PolicyEngine(policy, catalog)      # catalog: the defender's ActionCatalog
+    action = engine.decide(observation)         # an Action
+
 ### ANTLR setup (policy language)
 
 Requirements: Java 8 or newer, Python 3.10, `pip install -e .`

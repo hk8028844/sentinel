@@ -4,12 +4,8 @@ from sentinel.dsl.policy_engine import PolicyEngine
 from sentinel.dsl.policy_parser import PolicyParser
 from sentinel.dsl.syntax_tree import (
     ActionSpec,
-    And,
     HasAlert,
-    HasMark,
     Not,
-    Or,
-    PhaseIs,
     Policy,
     Rule,
 )

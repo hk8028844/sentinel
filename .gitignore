@@ -1,40 +1,18 @@
-# Compiled class file
-*.class
-
-# Log file
-*.log
-
-# BlueJ files
-*.ctxt
-
-# Mobile Tools for Java (J2ME)
-.mtj.tmp/
-
-# Package Files #
-*.jar
-*.war
-*.nar
-*.ear
-*.zip
-*.tar.gz
-*.rar
-
-# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
-hs_err_pid*
-replay_pid*
-
-# Maven build output
-target/
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
 
 # Editor settings
 .vscode/
 
-.venv/
-__pycache__/
-.pytest_cache/
+# Logs and archives
+*.log
+*.zip
+*.tar.gz
 
-*.egg-info/
-
-#ANTLR helper files
+# ANTLR helper files (the generated Python files ARE committed)
 *.interp
 *.tokens

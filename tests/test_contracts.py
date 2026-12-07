@@ -87,6 +87,8 @@ def test_the_collector_finds_the_public_api():
     assert "sentinel.model.mission_phase.mission_phase" in names
     assert "sentinel.report.audit_log.AuditLog.record" in names
     assert "sentinel.runner.score_keeper.ScoreKeeper.add" in names
+    assert "sentinel.runner.env_adapter.EnvAdapter.step" in names
+    assert "sentinel.runner.cyborg_factory.make_wrapper" in names
     assert "sentinel.report.audit_log.AuditLog.entries" in names
     assert "sentinel.dsl.policy_engine.PolicyEngine.decide" in names
     assert "sentinel.dsl.policy_parser.PolicyParser.parse_with_errors" in names

@@ -24,6 +24,7 @@ import sentinel.runner.defender as defender_mod
 import sentinel.runner.observation_builder as builder_mod
 import sentinel.runner.cyborg_factory as factory_mod
 import sentinel.runner.env_adapter as adapter_mod
+import sentinel.runner.episode_runner as episode_mod
 import sentinel.runner.scenario_config as scenario_mod
 import sentinel.dsl.policy_engine as engine_mod
 import sentinel.dsl.policy_parser as parser_mod
@@ -36,7 +37,7 @@ MODULES = [
     audit_mod,
     action_mod, finding_mod, phase_mod, observation_mod, event_mod, paths_mod,
     message_mod, codec_mod,
-    catalog_mod, defender_mod, builder_mod, score_mod, scenario_mod, adapter_mod, factory_mod, engine_mod, parser_mod, validator_mod, tree_mod,
+    catalog_mod, defender_mod, builder_mod, score_mod, scenario_mod, adapter_mod, factory_mod, episode_mod, engine_mod, parser_mod, validator_mod, tree_mod,
 ]
 PUBLIC_DUNDERS = ("__init__", "__len__")
 
@@ -89,6 +90,7 @@ def test_the_collector_finds_the_public_api():
     assert "sentinel.runner.score_keeper.ScoreKeeper.add" in names
     assert "sentinel.runner.env_adapter.EnvAdapter.step" in names
     assert "sentinel.runner.cyborg_factory.make_wrapper" in names
+    assert "sentinel.runner.episode_runner.EpisodeRunner.run" in names
     assert "sentinel.report.audit_log.AuditLog.entries" in names
     assert "sentinel.dsl.policy_engine.PolicyEngine.decide" in names
     assert "sentinel.dsl.policy_parser.PolicyParser.parse_with_errors" in names
@@ -119,6 +121,7 @@ ADTS = [
     defender_mod.Move, defender_mod.SleepPolicy, builder_mod.ObservationBuilder,
     audit_mod.AuditEntry, audit_mod.AuditLog, score_mod.ScoreKeeper,
     scenario_mod.ScenarioConfig, adapter_mod.StepOutput, adapter_mod.EnvAdapter,
+    episode_mod.EpisodeResult, episode_mod.EpisodeRunner,
     engine_mod.PolicyEngine, parser_mod.PolicyParser, parser_mod.PolicyIssue, parser_mod.ParseResult,
     validator_mod.PolicyValidator,
     tree_mod.Policy, tree_mod.Rule, tree_mod.ActionSpec, tree_mod.FieldTest, tree_mod.HasAlert,

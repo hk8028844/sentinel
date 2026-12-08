@@ -19,6 +19,7 @@ import sentinel.model.mission_phase as phase_mod
 import sentinel.model.observation as observation_mod
 import sentinel.model.security_event as event_mod
 import sentinel.report.audit_log as audit_mod
+import sentinel.report.evaluation as evaluation_mod
 import sentinel.runner.action_catalog as catalog_mod
 import sentinel.runner.defender as defender_mod
 import sentinel.runner.observation_builder as builder_mod
@@ -34,7 +35,7 @@ import sentinel.analysis.attack_paths as paths_mod
 import sentinel.runner.score_keeper as score_mod
 
 MODULES = [
-    audit_mod,
+    audit_mod, evaluation_mod,
     action_mod, finding_mod, phase_mod, observation_mod, event_mod, paths_mod,
     message_mod, codec_mod,
     catalog_mod, defender_mod, builder_mod, score_mod, scenario_mod, adapter_mod, factory_mod, episode_mod, engine_mod, parser_mod, validator_mod, tree_mod,
@@ -91,6 +92,8 @@ def test_the_collector_finds_the_public_api():
     assert "sentinel.runner.env_adapter.EnvAdapter.step" in names
     assert "sentinel.runner.cyborg_factory.make_wrapper" in names
     assert "sentinel.runner.episode_runner.EpisodeRunner.run" in names
+    assert "sentinel.report.evaluation.Evaluator.run" in names
+    assert "sentinel.report.evaluation.summarise" in names
     assert "sentinel.report.audit_log.AuditLog.entries" in names
     assert "sentinel.dsl.policy_engine.PolicyEngine.decide" in names
     assert "sentinel.dsl.policy_parser.PolicyParser.parse_with_errors" in names
@@ -120,6 +123,7 @@ ADTS = [
     event_mod.SecurityEvent, catalog_mod.ActionCatalog, defender_mod.Defender,
     defender_mod.Move, defender_mod.SleepPolicy, builder_mod.ObservationBuilder,
     audit_mod.AuditEntry, audit_mod.AuditLog, score_mod.ScoreKeeper,
+    evaluation_mod.PolicySummary, evaluation_mod.EvaluationReport, evaluation_mod.Evaluator,
     scenario_mod.ScenarioConfig, adapter_mod.StepOutput, adapter_mod.EnvAdapter,
     episode_mod.EpisodeResult, episode_mod.EpisodeRunner,
     engine_mod.PolicyEngine, parser_mod.PolicyParser, parser_mod.PolicyIssue, parser_mod.ParseResult,

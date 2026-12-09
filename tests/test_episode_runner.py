@@ -373,3 +373,117 @@ def test_count_rejects_something_that_is_not_an_action_type():
 def test_a_result_with_a_broken_field_is_rejected(changes):
     with pytest.raises(ValueError):
         good(**changes)
+
+# ---- threads (FR-27): the result does not depend on how many threads decide -------------------
+
+def threaded(sim, factory=None, audit=None, workers=5, timeout=10, steps=500):
+    return EpisodeRunner(sim, ScenarioConfig(seed=1234, steps=steps), factory or sleepers(), audit,
+                         workers=workers, timeout=timeout)
+
+
+def acting_factory():
+    """Policies that remove on alert, so that moves, busy steps and audit entries all vary."""
+    def make(agent):
+        return Spy(lambda obs: Action(ActionType.REMOVE, H0) if obs.events else SLEEP)
+    return Factory(make)
+
+
+def lively_sim():
+    return FakeSim(length=40, busy={"blue_agent_0": {3, 4}, "blue_agent_3": {10}},
+                   alerts={("blue_agent_1", 5): H0, ("blue_agent_2", 5): H0, ("blue_agent_1", 20): H0})
+
+
+def test_five_threads_give_exactly_the_same_result_and_audit_log_as_no_threads():
+    serial_audit, threaded_audit = AuditLog(), AuditLog()
+    serial = EpisodeRunner(lively_sim(), ScenarioConfig(seed=1234, steps=500), acting_factory(), serial_audit).run()
+    parallel = threaded(lively_sim(), acting_factory(), threaded_audit).run()
+    assert serial == parallel
+    assert serial_audit.entries() == threaded_audit.entries()
+    assert serial.count(ActionType.REMOVE) > 0 and serial.skipped > 0      # the comparison is not trivial
+
+
+@pytest.mark.parametrize("workers", [1, 2, 3, 5, 8])
+def test_every_worker_count_gives_the_same_result(workers):
+    baseline = EpisodeRunner(lively_sim(), ScenarioConfig(seed=1234, steps=500), acting_factory()).run()
+    assert threaded(lively_sim(), acting_factory(), workers=workers).run() == baseline
+
+
+def test_repeated_threaded_runs_always_agree():
+    results = {threaded(lively_sim(), acting_factory()).run() for _ in range(15)}
+    assert len(results) == 1
+
+
+def test_threaded_policies_still_see_every_step_in_order():
+    factory = Factory()
+    threaded(FakeSim(length=6), factory).run()
+    for agent in NAMES:
+        assert [o.step for o in factory.policy(agent).seen] == [0, 1, 2, 3, 4, 5]
+
+
+@pytest.mark.parametrize("workers", [0, -1, 2.0, True, None])
+def test_rejects_a_bad_worker_count(workers):
+    with pytest.raises(ValueError):
+        EpisodeRunner(FakeSim(), ScenarioConfig(), sleepers(), workers=workers)
+
+
+@pytest.mark.parametrize("timeout", [0, -1, True, "5"])
+def test_rejects_a_bad_timeout(timeout):
+    with pytest.raises(ValueError):
+        EpisodeRunner(FakeSim(), ScenarioConfig(), sleepers(), timeout=timeout)
+
+
+def test_a_stuck_policy_raises_timeout_error_and_the_runner_stays_usable():
+    import threading
+    release = threading.Event()
+
+    def stuck(agent):
+        if agent == "blue_agent_4":
+            return Spy(lambda obs: release.wait(10) and SLEEP)
+        return Spy()
+
+    try:
+        with pytest.raises(TimeoutError):
+            threaded(FakeSim(length=5), Factory(stuck), timeout=0.3).run()
+    finally:
+        release.set()
+    assert threaded(FakeSim(length=5)).run().steps == 5          # a new run works
+
+
+def test_an_error_in_a_threaded_policy_reaches_the_caller():
+    with pytest.raises(ValueError):
+        threaded(FakeSim(), Factory(lambda agent: Spy(lambda obs: "Sleep"))).run()
+
+
+def test_the_runner_really_decides_in_worker_threads_when_asked_to():
+    import threading
+    used = set()
+    lock = threading.Lock()
+
+    def make(agent):
+        def answer(obs):
+            with lock:
+                used.add(threading.current_thread())
+            return SLEEP
+        return Spy(answer)
+
+    threaded(FakeSim(length=4), Factory(make), workers=3).run()
+    assert threading.current_thread() not in used
+    EpisodeRunner(FakeSim(length=4), ScenarioConfig(), Factory(make)).run()    # workers=1: calling thread
+    assert threading.current_thread() in used
+
+
+def _pool_threads():
+    import threading
+    return [t for t in threading.enumerate() if t.name.startswith("sentinel-step") and t.is_alive()]
+
+
+def test_no_worker_thread_is_left_behind_after_a_run_or_after_an_error():
+    import time
+    before = len(_pool_threads())
+    threaded(FakeSim(length=5), workers=4).run()
+    with pytest.raises(ValueError):
+        threaded(FakeSim(), Factory(lambda agent: Spy(lambda obs: "Sleep")), workers=4).run()
+    deadline = time.monotonic() + 3
+    while len(_pool_threads()) > before and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert len(_pool_threads()) == before

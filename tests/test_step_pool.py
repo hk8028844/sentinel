@@ -2,11 +2,11 @@
 
 Partitions
 ----------
-constructor : workers (1, several, 0, negative, bool, float) | timeout (None, positive, 0, negative, bool, text)
+constructor : workers (1 through 4, above 4, 0, negative, bool, float) | timeout (None, positive, 0, negative, bool, text)
 choose_all  : serial (workers 1) | threaded | sorted result order | same Moves as a serial loop
               | mismatched keys | empty | a policy that raises | a slow policy (timeout)
               | closed pool
-threads     : the five decisions really overlap (barrier) | the calling thread is used when workers == 1
+threads     : four decisions really overlap (barrier) | the calling thread is used when workers == 1
 """
 
 import threading
@@ -55,19 +55,19 @@ def observations(step=3):
 
 @pytest.fixture
 def pool():
-    p = StepPool(workers=5, timeout=10)
+    p = StepPool(workers=4, timeout=10)
     yield p
     p.close()
 
 
 # ---- constructor ------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("workers", [1, 2, 5, 8])
-def test_accepts_a_positive_worker_count(workers):
+@pytest.mark.parametrize("workers", [1, 2, 3, 4])
+def test_accepts_an_in_range_worker_count(workers):
     StepPool(workers=workers).close()
 
 
-@pytest.mark.parametrize("workers", [0, -1, 1.0, 2.5, True, "2", None])
+@pytest.mark.parametrize("workers", [0, -1, 5, 8, 1.0, 2.5, True, "2", None])
 def test_rejects_a_bad_worker_count(workers):
     with pytest.raises(ValueError):
         StepPool(workers=workers)
@@ -86,7 +86,7 @@ def test_rejects_a_bad_timeout(timeout):
 
 # ---- choose_all -------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("workers", [1, 2, 5])
+@pytest.mark.parametrize("workers", [1, 2, 4])
 def test_returns_one_move_per_defender_in_sorted_order(workers):
     p = StepPool(workers=workers)
     try:
@@ -97,7 +97,7 @@ def test_returns_one_move_per_defender_in_sorted_order(workers):
     assert all(isinstance(m, Move) and m.index == 3 for m in moves.values())
 
 
-@pytest.mark.parametrize("workers", [1, 5])
+@pytest.mark.parametrize("workers", [1, 4])
 def test_the_result_order_does_not_depend_on_the_order_of_the_input(workers):
     shuffled = ["blue_agent_3", "blue_agent_0", "blue_agent_4", "blue_agent_1", "blue_agent_2"]
     d = {n: defenders()[n] for n in shuffled}
@@ -114,7 +114,7 @@ def test_threaded_moves_equal_serial_moves_when_policies_differ():
         return Fixed(Action(ActionType.REMOVE, H0)) if name in ("blue_agent_1", "blue_agent_3") else Fixed()
 
     serial = StepPool(workers=1)
-    threaded = StepPool(workers=5)
+    threaded = StepPool(workers=4)
     try:
         a = serial.choose_all(defenders(policy_for), observations())
         b = threaded.choose_all(defenders(policy_for), observations())
@@ -166,7 +166,7 @@ def test_the_caller_dictionaries_are_not_changed(pool):
 
 # ---- errors -----------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("workers", [1, 5])
+@pytest.mark.parametrize("workers", [1, 4])
 def test_a_policy_error_is_raised_to_the_caller(workers):
     p = StepPool(workers=workers, timeout=10)
     try:
@@ -192,13 +192,14 @@ def test_the_first_error_in_sorted_order_is_the_one_raised(pool):
 
 # ---- threads ----------------------------------------------------------------------------------
 
-def test_the_five_decisions_really_overlap_in_time():
-    """Each policy waits at a barrier for the other four. This can only finish if all five run
+def test_four_decisions_overlap_and_the_fifth_also_finishes():
+    """The first four policies wait for one another. This can only finish if four run
     at the same moment; one at a time, the first would wait forever (and fail after 5 s)."""
-    barrier = threading.Barrier(5, timeout=5)
-    p = StepPool(workers=5, timeout=10)
+    barrier = threading.Barrier(4, timeout=5)
+    p = StepPool(workers=4, timeout=10)
     try:
-        moves = p.choose_all(defenders(lambda n: Hook(lambda o: barrier.wait())), observations())
+        policies = defenders(lambda n: Hook(lambda o: barrier.wait()) if n in NAMES[:4] else Fixed())
+        moves = p.choose_all(policies, observations())
     finally:
         p.close()
     assert list(moves) == NAMES
@@ -240,7 +241,7 @@ def test_many_steps_in_a_row_stay_consistent(pool):
 
 def test_a_stuck_policy_times_out_and_closes_the_pool():
     release = threading.Event()
-    p = StepPool(workers=5, timeout=0.3)
+    p = StepPool(workers=4, timeout=0.3)
     started = time.monotonic()
     try:
         with pytest.raises(TimeoutError):
@@ -256,7 +257,7 @@ def test_a_stuck_policy_times_out_and_closes_the_pool():
 
 
 def test_a_fast_step_is_not_cut_off_by_the_timeout():
-    p = StepPool(workers=5, timeout=5)
+    p = StepPool(workers=4, timeout=5)
     try:
         assert list(p.choose_all(defenders(lambda n: Hook(lambda o: time.sleep(0.05))), observations())) == NAMES
     finally:

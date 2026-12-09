@@ -376,7 +376,7 @@ def test_a_result_with_a_broken_field_is_rejected(changes):
 
 # ---- threads (FR-27): the result does not depend on how many threads decide -------------------
 
-def threaded(sim, factory=None, audit=None, workers=5, timeout=10, steps=500):
+def threaded(sim, factory=None, audit=None, workers=4, timeout=10, steps=500):
     return EpisodeRunner(sim, ScenarioConfig(seed=1234, steps=steps), factory or sleepers(), audit,
                          workers=workers, timeout=timeout)
 
@@ -393,7 +393,7 @@ def lively_sim():
                    alerts={("blue_agent_1", 5): H0, ("blue_agent_2", 5): H0, ("blue_agent_1", 20): H0})
 
 
-def test_five_threads_give_exactly_the_same_result_and_audit_log_as_no_threads():
+def test_four_threads_give_exactly_the_same_result_and_audit_log_as_no_threads():
     serial_audit, threaded_audit = AuditLog(), AuditLog()
     serial = EpisodeRunner(lively_sim(), ScenarioConfig(seed=1234, steps=500), acting_factory(), serial_audit).run()
     parallel = threaded(lively_sim(), acting_factory(), threaded_audit).run()
@@ -402,7 +402,7 @@ def test_five_threads_give_exactly_the_same_result_and_audit_log_as_no_threads()
     assert serial.count(ActionType.REMOVE) > 0 and serial.skipped > 0      # the comparison is not trivial
 
 
-@pytest.mark.parametrize("workers", [1, 2, 3, 5, 8])
+@pytest.mark.parametrize("workers", [1, 2, 3, 4])
 def test_every_worker_count_gives_the_same_result(workers):
     baseline = EpisodeRunner(lively_sim(), ScenarioConfig(seed=1234, steps=500), acting_factory()).run()
     assert threaded(lively_sim(), acting_factory(), workers=workers).run() == baseline
@@ -420,7 +420,7 @@ def test_threaded_policies_still_see_every_step_in_order():
         assert [o.step for o in factory.policy(agent).seen] == [0, 1, 2, 3, 4, 5]
 
 
-@pytest.mark.parametrize("workers", [0, -1, 2.0, True, None])
+@pytest.mark.parametrize("workers", [0, -1, 5, 8, 2.0, True, None])
 def test_rejects_a_bad_worker_count(workers):
     with pytest.raises(ValueError):
         EpisodeRunner(FakeSim(), ScenarioConfig(), sleepers(), workers=workers)

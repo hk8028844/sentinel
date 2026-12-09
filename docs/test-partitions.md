@@ -93,6 +93,13 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
   checks include `AuditEntry` alongside the existing immutable value objects.
 
 
+## Run command and report (FR-23)
+
+| Component | Input | Partitions | Boundary or observable result |
+|---|---|---|---|
+| `RunReport` | episode and audit snapshot | empty, populated, reordered, incomplete, invalid entries | zero steps; team score; Sleep counted for both replacements and skips; stable defender and action ordering |
+| CLI | arguments, policy file, simulator | valid settings, help, missing argument, missing or malformed policy, simulator unavailable | minimum seed 0 and scenario length 3; workers 4 accepted, 0 and 5 rejected; real policy parser and runner used with a fake simulator |
+
 ## Policy rules (FR-25): `tests/test_policy_rules.py`
 
 The policy file `policies/defender_rules.sentinel` holds 10 rules. The first matching rule

@@ -14,8 +14,27 @@ Requirements: Python 3.10. Java is only needed to regenerate the parser (see bel
     pip install pytest
     python -m pytest
 
-The tests do not need CybORG. Scripts that run the real simulator use the separate CybORG
-virtual environment in `cage-challenge-4`.
+The tests do not need CybORG.
+
+## Run one simulator episode
+
+Activate the virtual environment where you set up CybORG for `cage-challenge-4`.
+From the Sentinel repository root, install Sentinel into that environment and run the
+team policy:
+
+```powershell
+python -m pip install -e .
+python -m sentinel --policy policies/defender_rules.sentinel --seed 1234 --steps 30 --workers 4
+```
+
+You can also use `sentinel` in place of `python -m sentinel`. Use `--help` to see all
+options. The policy path is required. The defaults are seed 1234, a scenario length of 500,
+and one worker. A worker handles a defender decision, and the command accepts one to four.
+
+CybORG ends a full scenario after one fewer step than the configured length, so the
+30-step example reports 29 steps played. The report shows the shared team score and the
+actions actually sent for each defender. An unusable action is replaced with Sleep. A busy
+defender also sends Sleep, and the report counts that as a skipped decision.
 
 ## The policy language (Assignment 2)
 

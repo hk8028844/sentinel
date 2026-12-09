@@ -15,6 +15,7 @@ from sentinel.runner.env_adapter import EnvAdapter
 from sentinel.runner.observation_builder import ObservationBuilder
 from sentinel.runner.scenario_config import ScenarioConfig
 from sentinel.runner.score_keeper import ScoreKeeper
+from sentinel.runner.step_pool import StepPool
 
 PolicyFactory = Callable[[str, ActionCatalog], DefenderPolicy]
 
@@ -129,6 +130,7 @@ class EpisodeRunner:
       - _adapter is an EnvAdapter built with _config, and _config is a ScenarioConfig.
       - _factory is callable.
       - _audit is None or an AuditLog.
+      - _workers is an integer >= 1 and _timeout is None or a number > 0.
 
     Representation exposure: none of the fields is returned. The audit log is shared on
     purpose: the caller who passed it in reads it. Results are immutable EpisodeResults.
@@ -140,24 +142,32 @@ class EpisodeRunner:
         config: ScenarioConfig,
         policy_factory: PolicyFactory,
         audit: Optional[AuditLog] = None,
+        workers: int = 1,
+        timeout: Optional[float] = None,
     ) -> None:
         """Creates a runner around a CC4 wrapper.
 
         Requires: env has reset(), step() and action_labels() like BlueFixedActionWrapper;
         config is the ScenarioConfig that env was made with; policy_factory is callable as
         policy_factory(agent, catalog) and returns an object with decide(observation);
-        audit is None or an AuditLog.
-        Ensures: no episode has been played and nothing is recorded.
+        audit is None or an AuditLog; workers is an integer >= 1 (how many threads decide at
+        once; 1 means no threads); timeout is None or a number > 0 (seconds allowed for one
+        step of decisions).
+        Ensures: no episode has been played and nothing is recorded. The result of an episode
+        does not depend on workers.
 
         Args:
             env: The wrapper (or a fake with the same three methods).
             config: The seed and episode length of the scenario.
             policy_factory: Makes a fresh policy for one defender at the start of an episode.
             audit: Where to record every decision, or None.
+            workers: Threads used to decide the five defenders' actions at once.
+            timeout: Seconds one step of decisions may take, or None for no limit.
 
         Raises:
             ValueError: if env lacks a method, config is not a ScenarioConfig, policy_factory is
-                not callable, or audit is neither None nor an AuditLog.
+                not callable, audit is neither None nor an AuditLog, workers is not an integer
+                >= 1 or timeout is not None or a number > 0.
         """
         if not isinstance(config, ScenarioConfig):
             raise ValueError("config must be a ScenarioConfig")
@@ -169,6 +179,9 @@ class EpisodeRunner:
         self._config = config
         self._factory = policy_factory
         self._audit = audit
+        StepPool(workers, timeout).close()  # raises ValueError for a bad workers or timeout
+        self._workers = workers
+        self._timeout = timeout
         assert self._check_rep()
 
     def _check_rep(self) -> bool:
@@ -177,6 +190,10 @@ class EpisodeRunner:
         assert isinstance(self._config, ScenarioConfig), "config must be a ScenarioConfig"
         assert callable(self._factory), "policy factory must be callable"
         assert self._audit is None or isinstance(self._audit, AuditLog), "audit must be None or an AuditLog"
+        assert _is_int(self._workers) and self._workers >= 1, "workers must be an integer >= 1"
+        assert self._timeout is None or (not isinstance(self._timeout, bool)
+                                         and isinstance(self._timeout, (int, float)) and self._timeout > 0), \
+            "timeout must be None or > 0"
         return True
 
     def run(self) -> EpisodeResult:
@@ -184,7 +201,8 @@ class EpisodeRunner:
 
         Requires: the wrapper can be reset, and the policies returned by the factory return an
         Action from decide().
-        Ensures: the episode has been played until the simulator reported it over (at most
+        Ensures: the five defenders decided at the same time on up to `workers` threads, and
+        the result is identical to a run without threads; the episode has been played until the simulator reported it over (at most
         config.last_step() steps); every decision of every defender has been recorded in the
         audit log, step by step and in sorted defender order; the result's team_total is the
         shared reward added up once.
@@ -196,6 +214,7 @@ class EpisodeRunner:
             ValueError: if the simulator or a policy breaks its contract (a wrong-shaped
                 reply, rewards that differ between defenders, a policy that does not return an
                 Action).
+            TimeoutError: if one step of decisions took longer than the timeout.
         """
         assert self._check_rep()
         raw = self._adapter.reset()
@@ -207,23 +226,29 @@ class EpisodeRunner:
         sent: Counter[str] = Counter()
         replaced = skipped = 0
         step = 0
-        while not self._adapter.is_done():
-            indexes: dict[str, int] = {}
-            for agent in agents:
-                move = defenders[agent].choose(builder.build(raw[agent], agent, step))
-                indexes[agent] = move.index
-                actually_sent = Action(ActionType.SLEEP) if (move.replaced or move.skipped) else move.action
-                sent[actually_sent.type.name] += 1
-                replaced += move.replaced
-                skipped += move.skipped
-                if self._audit is not None:
-                    reason = REASON_BUSY if move.skipped else REASON_REPLACED if move.replaced else REASON_POLICY
-                    self._audit.record(AuditEntry(step=step, agent=agent, action=move.action, reason=reason,
-                                                  replaced=move.replaced, skipped=move.skipped))
-            output = self._adapter.step(indexes)
-            keeper.add(output.rewards)
-            raw = output.raw
-            step += 1
+        pool = StepPool(self._workers, self._timeout)
+        try:
+            while not self._adapter.is_done():
+                observations = {a: builder.build(raw[a], a, step) for a in agents}
+                moves = pool.choose_all(defenders, observations)
+                indexes: dict[str, int] = {}
+                for agent in agents:
+                    move = moves[agent]
+                    indexes[agent] = move.index
+                    actually_sent = Action(ActionType.SLEEP) if (move.replaced or move.skipped) else move.action
+                    sent[actually_sent.type.name] += 1
+                    replaced += move.replaced
+                    skipped += move.skipped
+                    if self._audit is not None:
+                        reason = REASON_BUSY if move.skipped else REASON_REPLACED if move.replaced else REASON_POLICY
+                        self._audit.record(AuditEntry(step=step, agent=agent, action=move.action, reason=reason,
+                                                      replaced=move.replaced, skipped=move.skipped))
+                output = self._adapter.step(indexes)
+                keeper.add(output.rewards)
+                raw = output.raw
+                step += 1
+        finally:
+            pool.close()
         history = keeper.team_history()
         result = EpisodeResult(
             seed=self._config.seed,

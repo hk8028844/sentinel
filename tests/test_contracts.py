@@ -12,6 +12,7 @@ import textwrap
 import pytest
 
 import sentinel.comm.message_codec as codec_mod
+import sentinel.comm.message_bus as bus_mod
 import sentinel.model.action as action_mod
 import sentinel.model.finding as finding_mod
 import sentinel.model.message as message_mod
@@ -33,12 +34,13 @@ import sentinel.dsl.policy_validator as validator_mod
 import sentinel.dsl.syntax_tree as tree_mod
 import sentinel.analysis.attack_paths as paths_mod
 import sentinel.runner.score_keeper as score_mod
+import sentinel.runner.step_pool as pool_mod
 
 MODULES = [
     audit_mod, evaluation_mod,
     action_mod, finding_mod, phase_mod, observation_mod, event_mod, paths_mod,
-    message_mod, codec_mod,
-    catalog_mod, defender_mod, builder_mod, score_mod, scenario_mod, adapter_mod, factory_mod, episode_mod, engine_mod, parser_mod, validator_mod, tree_mod,
+    message_mod, codec_mod, bus_mod,
+    catalog_mod, defender_mod, builder_mod, score_mod, scenario_mod, adapter_mod, factory_mod, pool_mod, episode_mod, engine_mod, parser_mod, validator_mod, tree_mod,
 ]
 PUBLIC_DUNDERS = ("__init__", "__len__")
 
@@ -93,6 +95,8 @@ def test_the_collector_finds_the_public_api():
     assert "sentinel.runner.cyborg_factory.make_wrapper" in names
     assert "sentinel.runner.episode_runner.EpisodeRunner.run" in names
     assert "sentinel.report.evaluation.Evaluator.run" in names
+    assert "sentinel.comm.message_bus.MessageBus.post" in names
+    assert "sentinel.runner.step_pool.StepPool.choose_all" in names
     assert "sentinel.report.evaluation.summarise" in names
     assert "sentinel.report.audit_log.AuditLog.entries" in names
     assert "sentinel.dsl.policy_engine.PolicyEngine.decide" in names
@@ -118,7 +122,7 @@ def test_public_function_has_a_contract(mod, qualified, fn):
 
 
 ADTS = [
-    message_mod.Message, codec_mod.MessageCodec,
+    message_mod.Message, codec_mod.MessageCodec, bus_mod.MessageBus, pool_mod.StepPool,
     action_mod.Action, finding_mod.FileFinding, observation_mod.Observation,
     event_mod.SecurityEvent, catalog_mod.ActionCatalog, defender_mod.Defender,
     defender_mod.Move, defender_mod.SleepPolicy, builder_mod.ObservationBuilder,

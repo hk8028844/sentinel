@@ -1,4 +1,4 @@
-"""StepPool: the defenders decide at the same time, with a timeout (FR-27).
+"""StepPool: the defenders decide at the same time, with a timeout (FR-21).
 
 Partitions
 ----------

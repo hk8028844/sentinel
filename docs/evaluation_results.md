@@ -55,7 +55,9 @@ sample (4 seeds) and a first look, not a full tuning study.
 
 ## How to reproduce
 
-    cd cage-challenge-4   (CybORG virtual environment)
-    python run_evaluation.py
+    cd Sentinel
+    <path to cage-challenge-4>\venv\Scripts\python.exe scripts\run_evaluation.py
+
+(The CybORG virtual environment is needed because the script runs the real simulator.)
 
 Runs are repeatable: the same seed gives the same episode and the same score.

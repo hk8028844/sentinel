@@ -3,16 +3,10 @@
 from __future__ import annotations
 
 from sentinel.dsl import syntax_tree as st
+from sentinel.dsl._policy_targets import _bindings, _candidate_actions, _catalog_targets
 from sentinel.model.action import Action, ActionType
 from sentinel.runner.action_catalog import ActionCatalog
 
-HOST_TYPES = (
-    ActionType.DEPLOY_DECOY,
-    ActionType.ANALYSE,
-    ActionType.REMOVE,
-    ActionType.RESTORE,
-)
-TRAFFIC_TYPES = (ActionType.BLOCK_TRAFFIC, ActionType.ALLOW_TRAFFIC)
 DSL_TO_TYPE = {
     "Sleep": ActionType.SLEEP,
     "DeployDecoy": ActionType.DEPLOY_DECOY,
@@ -32,8 +26,9 @@ class PolicyValidator:
 
     Abstraction function:
         AF() is a stateless validator checking that every rule's action is one of the
-        permitted CC4 actions and that its host/subnet targets belong to the defender's
-        ActionCatalog.
+        permitted CC4 actions and has a usable target under the engine's catalog bindings.
+        This check uses the catalog alone. Conditions and blocked routes are evaluated
+        against episode state when the engine runs.
 
     Rep invariant: none (the validator holds no mutable state).
 
@@ -69,9 +64,8 @@ class PolicyValidator:
             raise ValueError("catalog must be an ActionCatalog")
 
         valid_actions = catalog.valid_actions()
-        usable_types = {action.type for action in valid_actions}
-        has_hosts = any(action.type in HOST_TYPES for action in valid_actions)
-        has_subnets = any(action.type in TRAFFIC_TYPES for action in valid_actions)
+        usable_actions = set(valid_actions)
+        host_subnets, sources = _catalog_targets(valid_actions)
 
         problems: list[str] = []
         seen_names: set[str] = set()
@@ -79,7 +73,7 @@ class PolicyValidator:
             if rule.name in seen_names:
                 problems.append(f"rule {rule.name!r}: duplicate rule name")
             seen_names.add(rule.name)
-            self._check_rule(rule, usable_types, has_hosts, has_subnets, problems)
+            self._check_rule(rule, usable_actions, host_subnets, sources, problems)
 
         assert self._check_rep()
         return tuple(problems)
@@ -87,32 +81,26 @@ class PolicyValidator:
     @staticmethod
     def _check_rule(
         rule: st.Rule,
-        usable_types: set[ActionType],
-        has_hosts: bool,
-        has_subnets: bool,
+        usable_actions: set[Action],
+        host_subnets: dict[str, str | None],
+        sources: dict[str, tuple[str, ...]],
         problems: list[str],
     ) -> None:
-        uses_host = st.condition_uses_host(rule.condition)
-        uses_subnet = st.condition_uses_subnet(rule.condition)
-        if rule.action.target == "host" and not uses_host:
+        if rule.action.target == "host" and not st.condition_uses_host(rule.condition):
             problems.append(
                 f"rule {rule.name!r}: {rule.action.action}(host) requires a condition mentioning host"
             )
-        if uses_host and not has_hosts:
-            problems.append(
-                f"rule {rule.name!r}: condition targets host, but this defender owns no hosts"
-            )
-        if uses_subnet and not has_subnets:
-            problems.append(
-                f"rule {rule.name!r}: condition targets subnet, but this defender has no subnet traffic control"
-            )
-
         action_type = DSL_TO_TYPE.get(rule.action.action)
         if action_type is None or action_type not in PERMITTED_TYPES:
             problems.append(f"rule {rule.name!r}: unknown action {rule.action.action!r}")
-        elif action_type not in usable_types:
+        elif not any(
+            candidate in usable_actions
+            for host, subnet in _bindings(rule, host_subnets, sources)
+            for candidate in _candidate_actions(action_type, host, subnet, sources)
+        ):
             problems.append(
-                f"rule {rule.name!r}: action {rule.action.action} has no usable target in this defender's catalog"
+                f"rule {rule.name!r}: action {rule.action.action} has no usable target "
+                "for its host/subnet bindings in this defender's catalog"
             )
 
     def validate(self, policy: st.Policy, catalog: ActionCatalog) -> None:

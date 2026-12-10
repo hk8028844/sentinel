@@ -175,6 +175,33 @@ is a bool or an integer `0` or `1`, then copy the rows into tuples. The builder 
 `ValueError` for malformed messages. `test_rejects_nonbinary_message_values` checks
 invalid bits, and the existing binary-message tests verify that valid bits are preserved.
 
+## BUG-10: PolicyValidator accepted rules with no usable target
+
+**Reproduce.** Give the validator a catalog with `Analyse` on a host outside both
+of its blockable subnets. A rule that combines `alert(host)` with
+`flagged_count(subnet) == 0` and requests `Analyse(host)` passes validation, but the
+engine has no usable target for that rule. An `AllowTraffic` rule also passes when its
+only allowed route has no matching blockable source and destination.
+
+**Cause.** The validator checked for hosts, subnets, and action types independently.
+The engine binds the host to its subnet and can reopen only a route it tracks as
+blockable.
+
+**Fix and guard.** Validation and execution now share catalog bindings and action
+candidate generation. Validation requires at least one usable candidate per rule.
+`test_policy_validator.py` covers disjoint and matching host/subnet combinations,
+plus mismatched and matching traffic routes.
+
+## BUG-11: The decision pool accepted more than four workers
+
+**Reproduce.** Construct `StepPool(workers=5)` or pass `workers=5` to an
+`EpisodeRunner`. Both accept it despite the roadmap's four-worker limit.
+
+**Fix and guard.** The pool now rejects worker counts outside 1 to 4. The runner
+uses the same limit. `test_step_pool.py` checks that four decisions can overlap
+and the fifth still completes. `test_episode_runner.py` verifies that all four
+supported settings produce the same results and that larger counts are rejected.
+
 ## Investigated, not a bug: our phase differs from CybORG's variable by one step
 
 `check_observations.py` showed our phase one step ahead of `env.unwrapped...mission_phase`

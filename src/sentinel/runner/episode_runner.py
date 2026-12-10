@@ -15,7 +15,7 @@ from sentinel.runner.env_adapter import EnvAdapter
 from sentinel.runner.observation_builder import ObservationBuilder
 from sentinel.runner.scenario_config import ScenarioConfig
 from sentinel.runner.score_keeper import ScoreKeeper
-from sentinel.runner.step_pool import StepPool
+from sentinel.runner.step_pool import MAX_WORKERS, StepPool
 
 PolicyFactory = Callable[[str, ActionCatalog], DefenderPolicy]
 
@@ -130,7 +130,7 @@ class EpisodeRunner:
       - _adapter is an EnvAdapter built with _config, and _config is a ScenarioConfig.
       - _factory is callable.
       - _audit is None or an AuditLog.
-      - _workers is an integer >= 1 and _timeout is None or a number > 0.
+      - _workers is an integer from 1 to MAX_WORKERS and _timeout is None or a number > 0.
 
     Representation exposure: none of the fields is returned. The audit log is shared on
     purpose: the caller who passed it in reads it. Results are immutable EpisodeResults.
@@ -150,9 +150,8 @@ class EpisodeRunner:
         Requires: env has reset(), step() and action_labels() like BlueFixedActionWrapper;
         config is the ScenarioConfig that env was made with; policy_factory is callable as
         policy_factory(agent, catalog) and returns an object with decide(observation);
-        audit is None or an AuditLog; workers is an integer >= 1 (how many threads decide at
-        once; 1 means no threads); timeout is None or a number > 0 (seconds allowed for one
-        step of decisions).
+        audit is None or an AuditLog. workers is an integer from 1 to MAX_WORKERS (1 for
+        serial execution). timeout is None or a number > 0 (seconds allowed for one step).
         Ensures: no episode has been played and nothing is recorded. The result of an episode
         does not depend on workers.
 
@@ -161,13 +160,13 @@ class EpisodeRunner:
             config: The seed and episode length of the scenario.
             policy_factory: Makes a fresh policy for one defender at the start of an episode.
             audit: Where to record every decision, or None.
-            workers: Threads used to decide the five defenders' actions at once.
+            workers: Maximum number of defender decisions running at once, from 1 to 4.
             timeout: Seconds one step of decisions may take, or None for no limit.
 
         Raises:
             ValueError: if env lacks a method, config is not a ScenarioConfig, policy_factory is
                 not callable, audit is neither None nor an AuditLog, workers is not an integer
-                >= 1 or timeout is not None or a number > 0.
+                from 1 to MAX_WORKERS, or timeout is neither None nor a positive number.
         """
         if not isinstance(config, ScenarioConfig):
             raise ValueError("config must be a ScenarioConfig")
@@ -190,7 +189,7 @@ class EpisodeRunner:
         assert isinstance(self._config, ScenarioConfig), "config must be a ScenarioConfig"
         assert callable(self._factory), "policy factory must be callable"
         assert self._audit is None or isinstance(self._audit, AuditLog), "audit must be None or an AuditLog"
-        assert _is_int(self._workers) and self._workers >= 1, "workers must be an integer >= 1"
+        assert _is_int(self._workers) and 1 <= self._workers <= MAX_WORKERS, "worker count out of range"
         assert self._timeout is None or (not isinstance(self._timeout, bool)
                                          and isinstance(self._timeout, (int, float)) and self._timeout > 0), \
             "timeout must be None or > 0"
@@ -201,7 +200,7 @@ class EpisodeRunner:
 
         Requires: the wrapper can be reset, and the policies returned by the factory return an
         Action from decide().
-        Ensures: the five defenders decided at the same time on up to `workers` threads, and
+        Ensures: all five defenders decided using up to `workers` threads, and
         the result is identical to a run without threads; the episode has been played until the simulator reported it over (at most
         config.last_step() steps); every decision of every defender has been recorded in the
         audit log, step by step and in sorted defender order; the result's team_total is the

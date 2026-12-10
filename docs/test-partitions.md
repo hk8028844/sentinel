@@ -59,6 +59,8 @@ whitebox tests (`test_check_rep.py`, `test_rep_exposure.py`) reach into the repr
 | `PolicyValidator` | policy against catalog | all ten example rules on a full catalog, Sleep-only on a minimal catalog; traffic action with no traffic labels, with only an `[Invalid]` label; host action missing from the catalog; subnet or host condition when the catalog has none; several problems at once | full catalog vs host-only vs minimal catalog |
 | | action | usable host and traffic actions, outside the catalog, Monitor (not permitted), non-Action, non-catalog | Monitor, an action on another subnet's host |
 | | validator in `PolicyEngine` | none given (default is used), a valid one, a stricter one, not a validator | None, "not a validator" |
+| | target binding | compatible host/subnet, unrelated host/subnet, bound host with a different action, matching block/allow route, missing or mismatched block route | both source and destination must match for `AllowTraffic` |
+| `StepPool` / `EpisodeRunner` | workers | serial, supported parallel counts, above the limit, nonpositive or non-integer | 0, 1, 4, 5 |
 
 ## Whitebox tests
 

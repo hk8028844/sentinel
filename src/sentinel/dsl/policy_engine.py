@@ -7,7 +7,8 @@ import re
 from typing import Optional
 
 from sentinel.dsl import syntax_tree as st
-from sentinel.dsl.policy_validator import DSL_TO_TYPE, HOST_TYPES, PolicyValidator
+from sentinel.dsl._policy_targets import _bindings, _candidate_actions, _catalog_targets
+from sentinel.dsl.policy_validator import DSL_TO_TYPE, PolicyValidator
 from sentinel.model.action import Action, ActionType
 from sentinel.model.observation import Observation
 from sentinel.runner.action_catalog import INVALID_PREFIX, ActionCatalog
@@ -53,7 +54,7 @@ class PolicyEngine:
     """Runs a Policy for one defender. Implements the Defender's DefenderPolicy protocol.
 
     Abstraction function:
-        AF(_policy, _hosts, _subnets, _sources, _marks, _blocked) is a defender that, on
+        AF(_policy, _host_subnet, _sources, _marks, _blocked) is a defender that, on
         every Observation, first updates what it remembers, then picks the action of the
         FIRST rule (in file order) whose condition holds, or Sleep if none does. `host`
         and `subnet` in a rule stand for one host or subnet of this defender at a time.
@@ -129,28 +130,11 @@ class PolicyEngine:
         self._policy = policy
         self._catalog = catalog
         self._ttl = analysis_ttl
-        hosts: dict[str, None] = {}
-        sources: dict[str, dict[str, None]] = {}
-        for action in catalog.valid_actions():
-            if action.type in HOST_TYPES:
-                hosts.setdefault(action.target)
-            elif action.type == ActionType.BLOCK_TRAFFIC:
-                sources.setdefault(action.target, {}).setdefault(action.source)
-        self._hosts = tuple(hosts)
-        self._subnets = tuple(sources)
-        self._sources = {subnet: tuple(found) for subnet, found in sources.items()}
-        self._host_subnet = {host: self._subnet_for(host) for host in self._hosts}
+        self._host_subnet, self._sources = _catalog_targets(catalog.valid_actions())
         self._marks: dict[str, set[str]] = {}
         self._analysed_at: dict[str, int] = {}
-        self._blocked: dict[str, set[str]] = {subnet: set() for subnet in self._subnets}
+        self._blocked: dict[str, set[str]] = {subnet: set() for subnet in self._sources}
         assert self._check_rep()
-
-    def _subnet_for(self, host: str) -> Optional[str]:
-        """The subnet a host belongs to: the longest subnet name that prefixes its name."""
-        matches = [s for s in self._subnets if host.startswith(s + "_")]
-        if matches:
-            return max(matches, key=len)
-        return self._subnets[0] if len(self._subnets) == 1 else None
 
     def _check_rep(self) -> bool:
         """Asserts the rep invariant. Returns True so it can be used as assert self._check_rep()."""
@@ -163,7 +147,7 @@ class PolicyEngine:
             assert isinstance(host, str) and marks <= set(st.MARKS), "bad marks"
         analysed = {h for h, marks in self._marks.items() if "analysed" in marks}
         assert analysed == set(self._analysed_at), "analysed marks and their steps disagree"
-        assert set(self._blocked) == set(self._subnets), "one blocked set per subnet"
+        assert self._blocked.keys() == self._sources.keys(), "one blocked set per subnet"
         for subnet, blocked in self._blocked.items():
             assert blocked <= set(self._sources[subnet]), "blocked must be known sources"
         return True
@@ -232,19 +216,8 @@ class PolicyEngine:
 
     # ---- rules -------------------------------------------------------------------
 
-    def _bindings(self, rule: st.Rule) -> list[tuple[Optional[str], Optional[str]]]:
-        """The (host, subnet) pairs to try for a rule, in order."""
-        uses_host = st.condition_uses_host(rule.condition) or rule.action.target == "host"
-        uses_subnet = st.condition_uses_subnet(rule.condition) or rule.action.target == "subnet"
-        if uses_host:
-            pairs = [(h, self._host_subnet[h]) for h in self._hosts]
-            return [p for p in pairs if p[1] is not None] if uses_subnet else pairs
-        if uses_subnet:
-            return [(None, s) for s in self._subnets]
-        return [(None, None)]
-
     def _try_rule(self, rule: st.Rule, obs: Observation) -> Optional[Action]:
-        for host, subnet in self._bindings(rule):
+        for host, subnet in _bindings(rule, self._host_subnet, self._sources):
             if self._holds(rule.condition, obs, host, subnet):
                 action = self._build(rule.action, host, subnet)
                 if action is not None:
@@ -253,19 +226,14 @@ class PolicyEngine:
 
     def _build(self, spec: st.ActionSpec, host: Optional[str], subnet: Optional[str]) -> Optional[Action]:
         kind = DSL_TO_TYPE[spec.action]
-        if kind == ActionType.SLEEP:
-            return Action(kind)
-        if kind in HOST_TYPES:
-            candidate = Action(kind, host)
-            return candidate if self._catalog.is_valid(candidate) else None
-        if subnet is None:
-            return None
         wanted_blocked = kind == ActionType.ALLOW_TRAFFIC
-        for source in self._sources[subnet]:
-            if (source in self._blocked[subnet]) == wanted_blocked:
-                candidate = Action(kind, subnet, source)
-                if self._catalog.is_valid(candidate):
-                    return candidate
+        for candidate in _candidate_actions(kind, host, subnet, self._sources):
+            if candidate.source is not None:
+                is_blocked = candidate.source in self._blocked[candidate.target]
+                if is_blocked != wanted_blocked:
+                    continue
+            if self._catalog.is_valid(candidate):
+                return candidate
         return None
 
     def _holds(self, cond: st.Condition, obs: Observation, host: Optional[str], subnet: Optional[str]) -> bool:
@@ -286,8 +254,8 @@ class PolicyEngine:
         if isinstance(cond, st.CountCompare):
             flagged = sum(
                 1
-                for h in self._hosts
-                if self._host_subnet[h] == subnet and "flagged" in self._marks.get(h, ())
+                for h, owned_subnet in self._host_subnet.items()
+                if owned_subnet == subnet and "flagged" in self._marks.get(h, ())
             )
             return _COMPARE[cond.op](flagged, cond.value)
         if isinstance(cond, st.HasAlert):

@@ -10,6 +10,8 @@ from sentinel.dsl.syntax_tree import (
     Rule,
 )
 from sentinel.model.action import Action, ActionType
+from sentinel.model.observation import Observation
+from sentinel.model.security_event import SecurityEvent
 from sentinel.runner.action_catalog import ActionCatalog
 
 SUBNET = "restricted_zone_a_subnet"
@@ -153,6 +155,51 @@ def test_rejects_host_condition_when_catalog_has_no_hosts(validator, cond):
     policy = parse(f"rule r: when {cond} do Sleep;")
     with pytest.raises(ValueError, match="host"):
         validator.validate(policy, minimal)
+
+
+@pytest.mark.parametrize("matching_host_action", [[], [f"Remove {H0}"]])
+def test_rejects_host_subnet_rule_without_an_analysable_bound_host(validator, matching_host_action):
+    policy = parse("rule r: when alert(host) and flagged_count(subnet) == 0 do Analyse(host);")
+    catalog = ActionCatalog([
+        f"Analyse {OUTSIDE_HOST}",
+        *matching_host_action,
+        FULL_LABELS[4],
+        f"BlockTrafficZone owned_b (10.0.25.0/24) <- {ADMIN} (10.0.90.0/24)",
+        "Sleep",
+    ])
+    with pytest.raises(ValueError, match="rule 'r'.*no usable target"):
+        validator.validate(policy, catalog)
+    with pytest.raises(ValueError, match="no usable target"):
+        PolicyEngine(policy, catalog)
+
+
+def test_host_subnet_rule_runs_with_a_matching_analysis_target(validator, full_catalog):
+    policy = parse("rule r: when alert(host) and flagged_count(subnet) == 0 do Analyse(host);")
+    validator.validate(policy, full_catalog)
+    obs = Observation(step=1, agent="blue_agent_0", phase=0, events=(
+        SecurityEvent(step=1, host=H0, local_ip="10.0.26.1", local_port=22),
+    ))
+    assert PolicyEngine(policy, full_catalog).decide(obs) == Action(ActionType.ANALYSE, H0)
+
+
+@pytest.mark.parametrize("traffic_labels", [
+    [FULL_LABELS[5]],
+    [FULL_LABELS[4], FULL_LABELS[5].replace(SUBNET, OTHER_SUBNET)],
+    [FULL_LABELS[4], FULL_LABELS[5].replace(ADMIN, "other_source")],
+])
+def test_allow_requires_matching_block_destination_and_source(validator, traffic_labels):
+    policy = parse("rule a: when blocked(subnet) do AllowTraffic(subnet);")
+    with pytest.raises(ValueError, match="AllowTraffic.*no usable target"):
+        validator.validate(policy, ActionCatalog(["Sleep", *traffic_labels]))
+
+
+def test_allow_runs_after_the_matching_route_is_blocked(validator, full_catalog):
+    policy = parse("rule a: when blocked(subnet) do AllowTraffic(subnet);")
+    validator.validate(policy, full_catalog)
+    engine = PolicyEngine(policy, full_catalog)
+    obs = Observation(step=1, agent="blue_agent_0", phase=0, success="TRUE",
+                      last_action=Action(ActionType.BLOCK_TRAFFIC, SUBNET, ADMIN).label())
+    assert engine.decide(obs) == Action(ActionType.ALLOW_TRAFFIC, SUBNET, ADMIN)
 
 
 # ---- Hand-built AST checks & multi-error reporting --------------------------------------------

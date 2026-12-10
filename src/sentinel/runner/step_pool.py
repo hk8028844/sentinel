@@ -9,6 +9,8 @@ from typing import Optional
 from sentinel.model.observation import Observation
 from sentinel.runner.defender import Defender, Move
 
+MAX_WORKERS = 4
+
 
 def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
@@ -32,7 +34,7 @@ class StepPool:
         longer be used.
 
     Rep invariant:
-      - _workers is an integer >= 1.
+      - _workers is an integer from 1 to MAX_WORKERS.
       - _timeout is None or a number > 0.
       - _executor is None exactly when _workers == 1 or the pool is closed; otherwise it is the
         thread pool used for the decisions.
@@ -45,18 +47,20 @@ class StepPool:
     def __init__(self, workers: int = 1, timeout: Optional[float] = None) -> None:
         """Creates a pool.
 
-        Requires: workers is an integer >= 1; timeout is None or a number > 0 (seconds, not a bool).
+        Requires: workers is an integer from 1 to MAX_WORKERS. timeout is None or a
+        number > 0 (seconds, excluding bool).
         Ensures: no thread has been started yet and the pool is open.
 
         Args:
-            workers: How many threads decide at once. 1 means no threads.
+            workers: How many threads decide at once, up to four. 1 means no threads.
             timeout: The longest a whole step of decisions may take, in seconds, or None.
 
         Raises:
-            ValueError: if workers is not an integer >= 1 or timeout is not None or a number > 0.
+            ValueError: if workers is outside 1..MAX_WORKERS or is not an integer, or
+                if timeout is neither None nor a positive number.
         """
-        if not _is_int(workers) or workers < 1:
-            raise ValueError("workers must be an integer >= 1")
+        if not _is_int(workers) or not 1 <= workers <= MAX_WORKERS:
+            raise ValueError(f"workers must be an integer from 1 to {MAX_WORKERS}")
         if timeout is not None and (
             isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not timeout > 0
         ):
@@ -71,7 +75,7 @@ class StepPool:
 
     def _check_rep(self) -> bool:
         """Asserts the rep invariant. Returns True so it can be used as assert self._check_rep()."""
-        assert _is_int(self._workers) and self._workers >= 1, "workers must be an integer >= 1"
+        assert _is_int(self._workers) and 1 <= self._workers <= MAX_WORKERS, "worker count out of range"
         assert self._timeout is None or (
             not isinstance(self._timeout, bool) and isinstance(self._timeout, (int, float)) and self._timeout > 0
         ), "timeout must be None or > 0"

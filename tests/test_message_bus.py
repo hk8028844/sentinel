@@ -1,4 +1,4 @@
-"""MessageBus: two-phase, thread-safe message exchange (FR-14, FR-27).
+"""MessageBus: two-phase, thread-safe message exchange (FR-14, FR-21).
 
 Partitions
 ----------

@@ -15,7 +15,7 @@ def _is_int(value: object) -> bool:
 
 
 class StepPool:
-    """Runs Defender.choose for every defender in a step, on a pool of threads (FR-27).
+    """Runs Defender.choose for every defender in a step, on a pool of threads (FR-21).
 
     Each defender has its own policy and its own memory, and each is given only its own
     Observation, so the five decisions do not depend on each other and can run in any order.

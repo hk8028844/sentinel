@@ -7,7 +7,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from sentinel.comm.message_bus import MessageBus
 from sentinel.model.action import Action, ActionType
+from sentinel.model.message import Message
 from sentinel.report.audit_log import AuditEntry, AuditLog
 from sentinel.runner.action_catalog import ActionCatalog
 from sentinel.runner.defender import Defender, DefenderPolicy
@@ -38,7 +40,8 @@ class EpisodeResult:
         the team reward at step i + 1 and team_total is their sum. `sent` counts the actions
         that were actually sent to the simulator, over all defenders and steps, by action
         type name. `replaced` counts decisions where an unusable action was swapped for Sleep
-        and `skipped` counts decisions skipped because the defender was busy.
+        and `skipped` counts decisions skipped because the defender was busy. `messages` counts
+        the messages the defenders posted on the MessageBus (0 when messaging was off).
 
     Rep invariant:
       - seed and steps are integers (not bools), seed >= 0 and steps >= 0.
@@ -47,6 +50,8 @@ class EpisodeResult:
       - sent is a tuple of (name, count) pairs, sorted by name, with distinct names and
         counts >= 1.
       - replaced and skipped are integers >= 0 and not more than the sum of the counts in sent.
+      - messages is an integer >= 0 and not more than the sum of the counts in sent (each
+        defender posts at most one message per step, and sends exactly one action per step).
 
     Representation exposure: none. All fields are immutable (numbers and tuples).
     """
@@ -58,6 +63,7 @@ class EpisodeResult:
     sent: tuple[tuple[str, int], ...]
     replaced: int
     skipped: int
+    messages: int = 0
 
     def __post_init__(self) -> None:
         """Validates a new result.
@@ -90,6 +96,8 @@ class EpisodeResult:
             raise ValueError("replaced and skipped must be integers >= 0")
         if self.replaced > sum(p[1] for p in self.sent) or self.skipped > sum(p[1] for p in self.sent):
             raise ValueError("replaced and skipped cannot exceed the number of decisions")
+        if not _is_int(self.messages) or self.messages < 0 or self.messages > sum(p[1] for p in self.sent):
+            raise ValueError("messages must be an integer >= 0 and not more than the number of decisions")
 
     def count(self, action_type: ActionType) -> int:
         """How many times an action type was sent in this episode.
@@ -117,7 +125,7 @@ class EpisodeRunner:
     At every step, for each defender in sorted name order, the runner builds an Observation,
     lets the Defender choose a Move, and records the decision in the audit log (if one is
     given). It then sends all five action numbers to the simulator and adds the shared
-    reward to a ScoreKeeper. Each call to run() starts a new episode with new ActionCatalogs
+    reward to a ScoreKeeper. With messaging=True the defenders also talk (see run()). Each call to run() starts a new episode with new ActionCatalogs
     (which hosts exist depends on the episode) and new policies from the factory, so no
     memory is carried over from one episode to the next.
 
@@ -131,6 +139,7 @@ class EpisodeRunner:
       - _factory is callable.
       - _audit is None or an AuditLog.
       - _workers is an integer >= 1 and _timeout is None or a number > 0.
+      - _messaging is a bool.
 
     Representation exposure: none of the fields is returned. The audit log is shared on
     purpose: the caller who passed it in reads it. Results are immutable EpisodeResults.
@@ -144,6 +153,7 @@ class EpisodeRunner:
         audit: Optional[AuditLog] = None,
         workers: int = 1,
         timeout: Optional[float] = None,
+        messaging: bool = False,
     ) -> None:
         """Creates a runner around a CC4 wrapper.
 
@@ -152,7 +162,8 @@ class EpisodeRunner:
         policy_factory(agent, catalog) and returns an object with decide(observation);
         audit is None or an AuditLog; workers is an integer >= 1 (how many threads decide at
         once; 1 means no threads); timeout is None or a number > 0 (seconds allowed for one
-        step of decisions).
+        step of decisions); messaging is a bool (True lets policies that have compose() and
+        receive() methods talk through a MessageBus).
         Ensures: no episode has been played and nothing is recorded. The result of an episode
         does not depend on workers.
 
@@ -163,11 +174,12 @@ class EpisodeRunner:
             audit: Where to record every decision, or None.
             workers: Threads used to decide the five defenders' actions at once.
             timeout: Seconds one step of decisions may take, or None for no limit.
+            messaging: Whether defenders exchange messages through a MessageBus.
 
         Raises:
             ValueError: if env lacks a method, config is not a ScenarioConfig, policy_factory is
                 not callable, audit is neither None nor an AuditLog, workers is not an integer
-                >= 1 or timeout is not None or a number > 0.
+                >= 1, timeout is not None or a number > 0, or messaging is not a bool.
         """
         if not isinstance(config, ScenarioConfig):
             raise ValueError("config must be a ScenarioConfig")
@@ -180,6 +192,9 @@ class EpisodeRunner:
         self._factory = policy_factory
         self._audit = audit
         StepPool(workers, timeout).close()  # raises ValueError for a bad workers or timeout
+        if not isinstance(messaging, bool):
+            raise ValueError("messaging must be a bool")
+        self._messaging = messaging
         self._workers = workers
         self._timeout = timeout
         assert self._check_rep()
@@ -194,18 +209,24 @@ class EpisodeRunner:
         assert self._timeout is None or (not isinstance(self._timeout, bool)
                                          and isinstance(self._timeout, (int, float)) and self._timeout > 0), \
             "timeout must be None or > 0"
+        assert isinstance(self._messaging, bool), "messaging must be a bool"
         return True
 
     def run(self) -> EpisodeResult:
         """Plays one whole episode and returns its result.
 
         Requires: the wrapper can be reset, and the policies returned by the factory return an
-        Action from decide().
+        Action from decide(). If messaging is on, a policy may also have receive(messages) and
+        compose(observation) methods; a policy without them simply stays silent.
         Ensures: the five defenders decided at the same time on up to `workers` threads, and
         the result is identical to a run without threads; the episode has been played until the simulator reported it over (at most
         config.last_step() steps); every decision of every defender has been recorded in the
         audit log, step by step and in sorted defender order; the result's team_total is the
-        shared reward added up once.
+        shared reward added up once. With messaging on, a new MessageBus is made for the episode
+        and, at every step: each policy with receive() is given the inbox of the previous step
+        (before any decision); after the decisions, each policy with compose() is asked for a
+        message, in sorted defender order, and the messages are posted; then the bus advances, so
+        they are delivered in the next step only. Messages never change an action by themselves.
 
         Returns:
             The result of the episode.
@@ -213,14 +234,17 @@ class EpisodeRunner:
         Raises:
             ValueError: if the simulator or a policy breaks its contract (a wrong-shaped
                 reply, rewards that differ between defenders, a policy that does not return an
-                Action).
+                Action, a composed message that is not a Message or names another sender).
             TimeoutError: if one step of decisions took longer than the timeout.
         """
         assert self._check_rep()
         raw = self._adapter.reset()
         agents = self._adapter.agents()
         catalogs = {a: ActionCatalog(self._adapter.labels(a)) for a in agents}
-        defenders = {a: Defender(a, catalogs[a], self._factory(a, catalogs[a])) for a in agents}
+        policies = {a: self._factory(a, catalogs[a]) for a in agents}
+        defenders = {a: Defender(a, catalogs[a], policies[a]) for a in agents}
+        bus = MessageBus() if self._messaging else None
+        posted = 0
         builder = ObservationBuilder(self._config.steps)
         keeper = ScoreKeeper(agents)
         sent: Counter[str] = Counter()
@@ -230,7 +254,23 @@ class EpisodeRunner:
         try:
             while not self._adapter.is_done():
                 observations = {a: builder.build(raw[a], a, step) for a in agents}
+                if bus is not None:
+                    for agent in agents:
+                        receive = getattr(policies[agent], "receive", None)
+                        if callable(receive):
+                            receive(bus.inbox(agent))
                 moves = pool.choose_all(defenders, observations)
+                if bus is not None:
+                    for agent in agents:
+                        compose = getattr(policies[agent], "compose", None)
+                        message = compose(observations[agent]) if callable(compose) else None
+                        if message is None:
+                            continue
+                        if not isinstance(message, Message) or message.sender != agent:
+                            raise ValueError(f"{agent} must send a Message with sender {agent!r}")
+                        bus.post(message)
+                        posted += 1
+                    bus.advance()
                 indexes: dict[str, int] = {}
                 for agent in agents:
                     move = moves[agent]
@@ -258,6 +298,7 @@ class EpisodeRunner:
             sent=tuple(sorted(sent.items())),
             replaced=replaced,
             skipped=skipped,
+            messages=posted,
         )
         assert self._check_rep()
         return result

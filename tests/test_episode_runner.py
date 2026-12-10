@@ -374,7 +374,7 @@ def test_a_result_with_a_broken_field_is_rejected(changes):
     with pytest.raises(ValueError):
         good(**changes)
 
-# ---- threads (FR-27): the result does not depend on how many threads decide -------------------
+# ---- threads (FR-21): the result does not depend on how many threads decide -------------------
 
 def threaded(sim, factory=None, audit=None, workers=5, timeout=10, steps=500):
     return EpisodeRunner(sim, ScenarioConfig(seed=1234, steps=steps), factory or sleepers(), audit,

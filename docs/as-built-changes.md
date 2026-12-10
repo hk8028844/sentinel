@@ -1,46 +1,53 @@
-# As-built changes (SRS and UML update)
+# As-built summary (what the finished code does)
 
-This lists what the finished code does and where it differs from SRS/UML v0.5.
+Written on 10 December 2026 from the code on this branch. The exact SRS edits are in
+`srs-v0.6-changes.md` and the new UML diagrams are at the end of `uml-update.md`.
 
-## 1. Classes that now exist (add to the UML)
+## 1. Classes that exist
 
 | Package | Class | Job |
 |---|---|---|
-| runner | ScenarioConfig | seed and episode length (defaults 1234 and 500) |
-| runner | EnvAdapter, StepOutput | checked view of the CC4 wrapper; ends the episode safely |
-| runner | cyborg_factory.make_wrapper | builds the real simulator with red and green agents passed explicitly |
-| runner | ScoreKeeper | adds up the shared team reward once |
-| runner | Defender, Move, SleepPolicy | one defender: observation in, action number out |
-| runner | EpisodeRunner, EpisodeResult | plays a whole episode and returns an immutable result |
+| model | Action, ActionType | one of the 8 CC4 actions, with its target and (for traffic actions) its source subnet |
+| model | SecurityEvent, FileFinding | one alert entry on a host; one suspicious file found by Analyse |
+| model | Observation, mission_phase | everything one defender knows at one step; phase 0, 1 or 2 from the step number |
+| model | Message | sender plus exactly 8 bits |
+| runner | ObservationBuilder | raw CybORG dictionary to an immutable Observation |
+| runner | ActionCatalog | action to the wrapper's action number; unusable action to Sleep |
+| runner | Defender, Move, SleepPolicy | one defender: observation in, action number out; busy defenders send Sleep |
+| runner | ScenarioConfig, EnvAdapter, StepOutput, make_wrapper | the checked link to the CC4 simulator |
+| runner | ScoreKeeper | adds the shared team reward once |
 | runner | StepPool | the five defenders decide at the same time, with a timeout |
-| comm | MessageBus | thread-safe two-phase message exchange (posted in step t, read in step t+1) |
+| runner | EpisodeRunner, EpisodeResult | plays a whole episode (optionally with threads and messaging) |
+| comm | MessageCodec | packs and unpacks the 4 x 8-bit message block |
+| comm | MessageBus | thread-safe two-phase delivery: posted in step t, read in step t + 1 |
+| comm | SharingPolicy | wraps any policy; sends "alert seen" and "file found" bits; stores what it hears |
+| dsl | Sentinel.g4, PolicyParser, syntax tree, PolicyValidator, PolicyEngine | the little language |
+| analysis | AttackPathFinder | all simple paths between subnets (recursive search) |
 | report | AuditLog, AuditEntry | thread-safe record of every decision |
-| report | Evaluator, PolicySummary, EvaluationReport | plays policies on many seeds; mean, std dev, gain, wins |
+| report | Evaluator, PolicySummary, EvaluationReport | many policies on many seeds, with summary tables |
+| report | RunReport | readable summary of one episode: team score and actions per defender |
+| (package) | cli, `__main__` | command line: `python -m sentinel --policy ... --seed ... --steps ... --workers ...` |
 
-## 2. Facts found by running the real simulator (replace assumptions)
+## 2. Facts found by running the real simulator
 
-- Red and green agent classes must be passed explicitly. Their defaults are None, and with
-  None nothing happens: every reward is exactly 0.
-- The generator's default episode length is 100. We use steps=500. Each episode plays 499 steps.
-- All five defenders receive the same reward each step (one team reward). ScoreKeeper counts it
-  once and raises an error if the five values ever differ.
-- Alerts are keyed by host name. IP addresses are not unique per host, so SecurityEvent
-  identifies a host by name.
-- The raw observation contains no mission phase. We derive it from the step number
-  (phase 0: steps 0-166, phase 1: 167-333, phase 2: 334-499).
-- A finished Analyse lists suspicious files under "Files". A host is "flagged" only when an
-  Analyse returned at least one file. An alert alone never flags a host.
-- Monitor runs automatically every step, so it is not a real defender choice.
-- A busy defender (Remove takes 3 steps, Restore 5) has its new action dropped by CybORG, so
-  the Defender sends Sleep and the policy is not asked.
+- Red and green agent classes must be passed explicitly. Their defaults are None, and with None
+  nothing happens: every reward is exactly 0.
+- The generator's default episode length is 100. We use steps=500; an episode plays 499 steps.
+- All five defenders get the same reward each step. ScoreKeeper counts it once and raises an
+  error if the five values ever differ.
+- Alerts are keyed by host name. IP addresses are not unique per host.
+- The raw observation has no mission phase. We derive it from the step number.
+- A finished Analyse lists suspicious files under "Files". A host is flagged only after such a
+  finding. An alert alone never flags a host (green users cause alerts too).
+- Monitor runs automatically every step.
+- A busy defender (Remove: 3 steps, Restore: 5 steps) has new actions dropped by CybORG, so our
+  Defender sends Sleep and does not ask the policy.
 
-## 3. Numbers to correct in the SRS
+## 3. Same seed, same result
 
-- The earlier "2.6 s and 329 MB" smoke test ran without red and green agents. A real
-  499-step episode takes roughly 14 to 20 seconds on the team laptop (memory not re-measured).
-- Baseline: five Sleep defenders on seed 1234 score -6455.0 through our own runner, matching
-  the first exploration script.
-- Same seed, same episode: confirmed (identical reward history and identical audit logs).
+The same seed gives the same episode, the same scores and the same audit log. With 1 thread and
+with 5 threads the result and the whole audit log were identical (seeds 1234, 1, 2). That run was
+made before the four-worker limit was added; the code now accepts 1 to 4 workers.
 
 ## 4. Results (10 seeds: 1234, 1, 2, 3, 4, 5, 6, 7, 8, 9)
 
@@ -49,27 +56,35 @@ This lists what the finished code does and where it differs from SRS/UML v0.5.
 | sleep | -6074.4 | 1185.5 | -4126 | -8417 | - | - |
 | rules | -1105.7 | 374.6 | -453 | -1596 | +4968.7 | 10/10 |
 
-Rewards are penalties, so higher is better. The rules beat doing nothing on every seed.
+Rewards are penalties, so higher is better. The rules beat doing nothing on every seed. Details
+per seed and the experiment on rules 8 and 9 are in `evaluation_results.md`.
 
-Rules 8 and 9 (block_spread, allow_clear) never fire: any flagged host triggers rule 5 or
-rule 7 first. Moving them earlier made the score worse (mean -1602.5 and -1620.2 against
--1280.8 on four seeds), so the policy file was left unchanged.
+## 5. Concurrency and messaging
 
-## 5. Concurrency (FR-27)
+- `StepPool`: decisions run on up to `workers` threads (1 to 4, `MAX_WORKERS`, BUG-11), results come back in sorted defender
+  order, a timeout closes the pool if a policy never returns. Python cannot kill a stuck thread,
+  so after a timeout the stuck thread is left behind and the pool stays closed.
+- `MessageBus`: a lock makes every operation atomic. Because messages posted in step t are only
+  readable in step t + 1, no defender's view depends on which thread ran first.
+- `EpisodeRunner(messaging=True)`: at every step each policy that has `receive()` gets the inbox
+  of the previous step, then the defenders decide, then each policy that has `compose()` posts a
+  message (in sorted order), then the bus advances. A new bus is made for every episode.
+- Measured: threads gave no speed-up (Python's global lock and the simulator dominate). The goal
+  was correct, repeatable concurrency, not speed.
+- Checked in tests that a defender wrapped in `SharingPolicy` plays exactly the same actions and
+  gets exactly the same score as without it (`test_messaging_runner.py`).
+  `scripts/check_messaging.py` repeats that check on the real simulator.
 
-- MessageBus: messages posted in step t are readable only in step t+1, so no defender's view
-  depends on thread timing. A lock makes every operation atomic.
-- StepPool: the five defenders decide in parallel, results come back in sorted order, and a
-  timeout closes the pool if a policy never returns.
-- Verified on the real simulator (seeds 1234, 1, 2): one thread and five threads give identical
-  results and identical audit logs. Threads did not make runs faster; the goal was correctness.
+## 6. Known limitations (say these openly in the viva)
 
-## 6. Known limitations (state these openly)
-
-- MessageBus is built and tested but not connected to the runner: policies can only return
-  actions, so they cannot send messages yet.
-- There is no GUI (it was out of scope in the SRS) and no command-line entry point.
-- Rule thresholds (3 ports, more than 5 connections, 2 flagged hosts) are first guesses,
-  checked only by the experiment in section 4.
-- Results come from 10 seeds on one scenario. They show the rules beat Sleep here, not that
-  they are optimal.
+- Messages travel on our in-process `MessageBus`. They are not yet passed to the CC4 wrapper's
+  own message block, and the 10 rules do not read them. So messages do not change any score yet.
+  `SharingPolicy` shows the channel works; using the messages in decisions is future work.
+- `AttackPathFinder` is built and tested but not used by the engine.
+- No GUI (the SRS lists it as out of scope). The command line (`python -m sentinel`) prints a
+  `RunReport` for one episode, and `EvaluationReport` prints the multi-seed tables (FR-23).
+- Rules 8 and 9 (block, allow) never fire because rules 5 and 7 catch flagged hosts first.
+  Moving them earlier made the score worse, so the policy file was left unchanged.
+- Rule thresholds (3 ports, more than 5 connections, 2 flagged hosts) are first guesses.
+- Results come from 10 seeds on one scenario. They show the rules beat Sleep here, not that they
+  are optimal. Memory use with red and green active has not been re-measured.

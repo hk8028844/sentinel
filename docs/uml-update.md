@@ -386,3 +386,151 @@ From the repository root, run the feature's behavior and exhaustive checks with:
 The complete test suite also checks contracts, representation invariants and defensive
 copying. The first attack-path commit contains the failing tests, followed by the
 implementation and additional exhaustive checks.
+
+
+## Runner, evaluation, concurrency and messaging (added for the as-built version)
+
+These classes were built after the first UML update. Arrows point from the user to the used class.
+
+```mermaid
+classDiagram
+    class ScenarioConfig {
+        <<immutable>>
+        +seed int
+        +steps int
+        +last_step() int
+    }
+    class EnvAdapter {
+        +reset() dict
+        +agents() tuple
+        +labels(agent) tuple
+        +step(actions) StepOutput
+        +steps_taken() int
+        +is_done() bool
+    }
+    class StepOutput {
+        <<immutable>>
+        +raw dict
+        +rewards dict
+        +done bool
+    }
+    class ScoreKeeper {
+        +add(rewards)
+        +total(agent) float
+        +team_total() float
+        +team_history() tuple
+    }
+    class StepPool {
+        +choose_all(defenders, observations) dict
+        +close()
+    }
+    class MessageBus {
+        +post(message)
+        +inbox(receiver) tuple
+        +advance()
+        +steps() int
+        +pending() int
+    }
+    class SharingPolicy {
+        +decide(observation) Action
+        +compose(observation) Message
+        +receive(messages)
+        +heard() tuple
+        +alerts_heard() int
+    }
+    class EpisodeRunner {
+        +run() EpisodeResult
+    }
+    class EpisodeResult {
+        <<immutable>>
+        +seed int
+        +steps int
+        +team_total float
+        +team_history tuple
+        +sent tuple
+        +replaced int
+        +skipped int
+        +messages int
+    }
+    class Evaluator {
+        +run() EvaluationReport
+    }
+    class PolicySummary {
+        <<immutable>>
+    }
+    class RunReport {
+        <<immutable>>
+        +result EpisodeResult
+        +entries tuple
+        +format() str
+    }
+    class cli {
+        <<module>>
+        +main(argv) int
+    }
+    class EvaluationReport {
+        <<immutable>>
+        +gain(name, baseline) float
+        +wins(name, baseline) int
+        +format_table(baseline) str
+        +format_actions() str
+    }
+    EnvAdapter --> ScenarioConfig
+    EnvAdapter ..> StepOutput : creates
+    EpisodeRunner --> EnvAdapter
+    EpisodeRunner --> ScenarioConfig
+    EpisodeRunner --> StepPool : decides with
+    EpisodeRunner --> MessageBus : only when messaging is on
+    EpisodeRunner ..> ScoreKeeper : adds rewards
+    EpisodeRunner ..> AuditLog : records decisions
+    EpisodeRunner ..> ObservationBuilder : builds observations
+    EpisodeRunner ..> Defender : one per blue agent
+    EpisodeRunner ..> EpisodeResult : returns
+    StepPool ..> Defender : calls choose
+    SharingPolicy --> DefenderPolicy : wraps
+    MessageBus ..> Message : stores
+    Evaluator ..> EpisodeRunner : one per policy and seed
+    Evaluator ..> PolicySummary : summarise
+    EvaluationReport --> PolicySummary
+    Evaluator ..> EvaluationReport : returns
+    RunReport --> EpisodeResult
+    RunReport --> AuditEntry
+    cli ..> EpisodeRunner : runs one episode
+    cli ..> RunReport : prints
+```
+
+One step of the loop when messaging is on (the defenders may decide on several threads):
+
+```mermaid
+sequenceDiagram
+    participant R as EpisodeRunner
+    participant B as MessageBus
+    participant P as StepPool
+    participant D as Defenders 0 to 4
+    participant E as EnvAdapter
+    R->>R: build one Observation per defender
+    R->>B: inbox(defender) for each defender
+    B-->>R: messages posted in the previous step
+    R->>D: receive(inbox)
+    R->>P: choose_all(defenders, observations)
+    P->>D: choose(observation), in parallel
+    D-->>P: Move
+    P-->>R: Moves in sorted defender order
+    R->>D: compose(observation), in sorted order
+    D-->>R: Message or nothing
+    R->>B: post(message)
+    R->>B: advance()
+    R->>E: step(action numbers)
+    E-->>R: raw observations, rewards, done
+```
+
+Notes for the diagram:
+
+- `DefenderPolicy` is the existing protocol (`decide`). `compose` and `receive` are optional
+  extra methods; a policy without them stays silent and deaf.
+- The bus has two phases: posts of step t become the inboxes of step t + 1, so what a defender
+  sees never depends on thread timing.
+- `StepPool` and `EpisodeRunner` accept 1 to 4 workers (`MAX_WORKERS = 4`, see BUG-11).
+- `cli` is the module behind `python -m sentinel`; it is a function, not a class.
+- The messages travel on our in-process bus. They are not yet passed to the CC4 wrapper's own
+  message block.

@@ -1,7 +1,7 @@
 # As-built summary (what the finished code does)
 
-Written on 10 December 2026 from the code on this branch. The exact SRS edits are in
-`srs-v0.6-changes.md` and the new UML diagrams are at the end of `uml-update.md`.
+Written on 10 December 2026 from the code on main. The full requirements and design as built
+are in `Sentinel_SRS_v0.6.pdf` and `Sentinel_UML_v0.6.pdf`.
 
 ## 1. Classes that exist
 
@@ -81,7 +81,8 @@ per seed and the experiment on rules 8 and 9 are in `evaluation_results.md`.
   own message block, and the 10 rules do not read them. So messages do not change any score yet.
   `SharingPolicy` shows the channel works; using the messages in decisions is future work.
 - `AttackPathFinder` is built and tested but not used by the engine.
-- No GUI (the SRS lists it as out of scope). The command line (`python -m sentinel`) prints a
+- No GUI yet. The instructor now requires one for the presentation; it is SRS v0.6 FR-27
+  (planned). The command line (`python -m sentinel`) prints a
   `RunReport` for one episode, and `EvaluationReport` prints the multi-seed tables (FR-23).
 - Rules 8 and 9 (block, allow) never fire because rules 5 and 7 catch flagged hosts first.
   Moving them earlier made the score worse, so the policy file was left unchanged.

@@ -85,7 +85,9 @@ tests run without Java; .tokens and .interp files are ignored.
 ## Run the evaluation and the messaging check (needs the CybORG environment)
 
 These scripts play the real CC4 simulator, so run them with the Python of the CybORG virtual
-environment (it needs CybORG, gym and the ANTLR runtime), from the repository root:
+environment (it needs CybORG, gym and the ANTLR runtime), from the repository root. They find
+CybORG in the `cage-challenge-4` folder next to this repository; if yours is elsewhere, set the
+`CYBORG_HOME` environment variable to that folder first:
 
     <path to cage-challenge-4>\venv\Scripts\python.exe scripts\run_evaluation.py
     <path to cage-challenge-4>\venv\Scripts\python.exe scripts\check_messaging.py
@@ -98,8 +100,9 @@ exactly the same as silent ones. The numbers are in `docs/evaluation_results.md`
 
 - `docs/evaluation_results.md`: results (Sleep versus rules, 10 seeds) and the rules 8/9 check.
 - `docs/as-built-changes.md`: what the finished code does, and its known limitations.
-- `docs/srs-v0.6-changes.md`: the exact edits to bring the SRS to v0.6.
-- `docs/uml-update.md`: UML diagrams (Mermaid, rendered by GitHub).
+- `docs/Sentinel_SRS_v0.6.pdf`: requirements as built, including the GUI requirement (FR-27).
+- `docs/Sentinel_UML_v0.6.pdf`: the design as built (package, class, sequence, activity and state diagrams).
+- `docs/uml-update.md`: the same class diagrams in Mermaid, rendered by GitHub.
 - `docs/viva-prep.md`: questions and short answers for the viva.
 - `docs/open-items-and-messages.md`: what is still open and who to ask.
 - `docs/little-language-writeup.md`: the Assignment 2 write-up.

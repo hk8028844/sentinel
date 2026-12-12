@@ -24,8 +24,8 @@ export const ctx = {
 };
 
 const PAGES = P.pages;
-$("nav").innerHTML = PAGES.map(p => `<a data-p="${p.id}"><svg viewBox="0 0 16 16">${p.icon}</svg>${p.title}</a>`).join("");
-$("nav").onclick = e => { const a = e.target.closest("a"); if (a) ctx.go(a.dataset.p); };
+$("nav").innerHTML = PAGES.map(p => `<a data-p="${p.id}" title="${p.title}" aria-label="${p.title}" tabindex="0" role="link"><svg viewBox="0 0 16 16">${p.icon}</svg>${p.title}</a>`).join("");
+$("nav").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.target.closest("a")?.click(); } };
 
 let cleanup = [];
 function route() {
@@ -60,7 +60,7 @@ function markDock() {
   for (const m of markers(ctx.ep)) { if (m.type === "SKIP") continue; g.fillStyle = col[m.type] || "#fff"; g.fillRect(m.t / n * c.width, 0, 2, 28); }
 }
 function play(on) { ctx.playing = on; last = performance.now(); dock(); }
-setInterval(() => { if (!ctx.playing || !ctx.ep) return; const now = performance.now(), per = 1000 / (4 * ctx.speed) ; if (now - last >= per) { last = now; if (ctx.t >= ctx.ep.frames.length - 1) play(false); else ctx.setFrame(ctx.t + 1); } }, 30);
+setInterval(() => { if (!ctx.playing || !ctx.ep) return; const now = performance.now(), per = 1000 / (4 * ctx.speed), n = Math.floor((now - last) / per); if (n >= 1) { last = now; const end = ctx.ep.frames.length - 1; if (ctx.t >= end) play(false); else ctx.setFrame(Math.min(end, ctx.t + n)); } }, 30);
 $("d-play").onclick = () => play(!ctx.playing); $("d-prev").onclick = () => { play(false); ctx.setFrame(ctx.t - 1); }; $("d-next").onclick = () => { play(false); ctx.setFrame(ctx.t + 1); };
 $("d-restart").onclick = () => { play(false); ctx.setFrame(0); }; $("d-slider").oninput = e => ctx.setFrame(+e.target.value); $("d-speed").onchange = e => ctx.speed = +e.target.value;
 $("d-marks").onclick = e => { const r = e.target.getBoundingClientRect(); ctx.setFrame(Math.round((e.clientX - r.left) / r.width * (ctx.ep.frames.length - 1))); };

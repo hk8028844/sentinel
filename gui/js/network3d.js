@@ -4,9 +4,9 @@ const V3 = (...a) => new THREE.Vector3(...a);
 
 function label(text, size = 1, color = "#C8D8EE") {
   const c = document.createElement("canvas"), x = c.getContext("2d");
-  c.width = 640; c.height = 96; x.font = "600 38px Inter,Segoe UI,sans-serif"; x.fillStyle = color; x.textAlign = "center"; x.fillText(text, 320, 60);
+  c.width = 1024; c.height = 96; x.font = "600 40px Inter,Segoe UI,sans-serif"; x.fillStyle = color; x.textAlign = "center"; x.fillText(text, 512, 60);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
-  s.scale.set(20 * size, 3 * size, 1); return s;
+  s.scale.set(42.7 * size, 4 * size, 1); return s;
 }
 
 export class Network3D {
@@ -31,8 +31,10 @@ export class Network3D {
     t.innerHTML = `<button data-a="reset">Reset</button><button data-a="rot">Auto-rotate</button><button data-a="god" title="Simulator internal state">God view: on</button><button data-a="full">Full screen</button><select data-a="subnet"><option value="">Focus subnet…</option></select>`;
     this.el.appendChild(t); this.toolbar = t;
     this.badge = document.createElement("div"); this.badge.className = "badge"; this.el.appendChild(this.badge); this._badge();
-    t.addEventListener("click", e => { const a = e.target.dataset.a; if (a === "reset") this.reset(); if (a === "rot") this.O.autoRotate = !this.O.autoRotate;
-      if (a === "god") this.setGod(!this.god); if (a === "full") (document.fullscreenElement ? document.exitFullscreen() : this.el.requestFullscreen?.()); });
+    t.addEventListener("click", e => {
+      const a = e.target.dataset.a; if (a === "reset") this.reset(); if (a === "rot") this.O.autoRotate = !this.O.autoRotate;
+      if (a === "god") this.setGod(!this.god); if (a === "full") (document.fullscreenElement ? document.exitFullscreen() : this.el.requestFullscreen?.());
+    });
     t.querySelector("select").onchange = e => e.target.value && this.focusSubnet(e.target.value);
   }
   _badge() { this.badge.className = "badge" + (this.god ? "" : " def"); this.badge.textContent = this.god ? "SIMULATOR GOD VIEW · INTERNAL STATE (defenders cannot see red/green)" : "DEFENDER PERSPECTIVE · only recorded defender actions"; this.toolbar.querySelector('[data-a=god]').textContent = "God view: " + (this.god ? "on" : "off"); }
@@ -45,8 +47,10 @@ export class Network3D {
     this.R.domElement.addEventListener("pointerup", e => { if (d && Math.hypot(e.clientX - d[0], e.clientY - d[1]) < 4) { const h = this._pick(e); if (h && this.onPick) this.onPick(h); } });
   }
   _size() { if (this.dead) return; const w = this.el.clientWidth || 600, h = this.el.clientHeight || 400; this.R.setSize(w, h); this.C.aspect = w / h; this.C.updateProjectionMatrix(); }
-  _pick(e) { const r = this.R.domElement.getBoundingClientRect(); this.mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
-    this.ray.setFromCamera(this.mouse, this.C); const hit = this.ray.intersectObjects(Object.values(this.hosts).map(o => o.m))[0]; return hit && hit.object.userData.name; }
+  _pick(e) {
+    const r = this.R.domElement.getBoundingClientRect(); this.mouse.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    this.ray.setFromCamera(this.mouse, this.C); const hit = this.ray.intersectObjects(Object.values(this.hosts).map(o => o.m))[0]; return hit && hit.object.userData.name;
+  }
   _hover(e) {
     const n = this._pick(e); if (!n) { this.tip.hidden = true; return; }
     const f = this.ep.frames[this.frame], o = this.hosts[n], acts = (f.blue || []).filter(b => b.target === n);
@@ -122,6 +126,7 @@ export class Network3D {
   _loop() {
     requestAnimationFrame(() => this._loop()); if (!this.visible || !this.R.domElement.isConnected) return;
     const time = this.now();
+    if (!this.ep) { this.O.update(); this.R.render(this.S, this.C); return; }
     if (this.want) { this.C.position.lerp(this.want.pos, .08); this.O.target.lerp(this.want.look, .08); if (this.C.position.distanceTo(this.want.pos) < .3) this.want = null; }
     const fr = this.ep.frames[this.frame], tint = new THREE.Color();
     for (const [a, fx] of Object.entries(this.fx)) {

@@ -17,11 +17,11 @@ export class Network3D {
     if (!window.THREE || !this._gl()) { el.innerHTML = `<div class="nogl"><b>3D view unavailable.</b><br>WebGL or the Three.js library (loaded from a CDN, so internet is needed) could not start. All other pages still work with the same data.</div>`; this.dead = true; return; }
     this.R = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
     this.R.setPixelRatio(Math.min(devicePixelRatio, 1.5)); el.appendChild(this.R.domElement);
-    this.S = new THREE.Scene(); this.S.background = new THREE.Color(0x050912); this.S.fog = new THREE.Fog(0x050912, 140, 300);
+    this.S = new THREE.Scene(); this.S.background = new THREE.Color(0x080605); this.S.fog = new THREE.Fog(0x080605, 140, 300);
     this.C = new THREE.PerspectiveCamera(48, 1, .1, 1000); this.C.position.set(0, 80, 120);
     this.O = new THREE.OrbitControls(this.C, this.R.domElement); this.O.enableDamping = true; this.O.maxPolarAngle = 1.48; this.O.autoRotateSpeed = .35;
-    this.S.add(new THREE.AmbientLight(0x7088aa, .75)); const L = new THREE.DirectionalLight(0xffffff, .85); L.position.set(30, 90, 40); this.S.add(L);
-    const g = new THREE.GridHelper(500, 100, 0x14304e, 0x0c1a2c); g.position.y = -.05; this.S.add(g);
+    this.S.add(new THREE.AmbientLight(0xaa8c78, .75)); const L = new THREE.DirectionalLight(0xffffff, .85); L.position.set(30, 90, 40); this.S.add(L);
+    const g = new THREE.GridHelper(500, 100, 0x3a2418, 0x1a110c); g.position.y = -.05; this.S.add(g);
     this.ray = new THREE.Raycaster(); this.mouse = new THREE.Vector2(); this.now = () => performance.now() / 1000;
     this._tools(); this._events(); this._loop();
   }
@@ -70,19 +70,19 @@ export class Network3D {
     AGENTS.forEach(a => all.filter(s => owner[s] === a).forEach(s => order.push(s))); all.filter(s => !owner[s]).forEach(s => order.push(s));
     const n = order.length, rad = Math.max(46, n * 7), ang = {};
     const mat = (c, e, m = .5, r = .5) => new THREE.MeshStandardMaterial({ color: c, emissive: e, metalness: m, roughness: r });
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(4, 5.2, 6, 8), mat(0x1b3b63, 0x0a2a50, .6, .3)); core.position.y = 3; w.add(core);
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(4, 5.2, 6, 8), mat(0x5a2a14, 0x3a1a0a, .6, .3)); core.position.y = 3; w.add(core);
     const cl = label("core router", .7); cl.position.set(0, 9.5, 0); w.add(cl); this.packets = [];
     order.forEach((s, i) => {
       const a = i / n * Math.PI * 2; ang[s] = a; const p = V3(Math.cos(a) * rad, 0, Math.sin(a) * rad); this.subs[s] = p;
-      const plat = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 12, 1, 6), mat(0x0f2238, 0x061224, .4, .6)); plat.position.copy(p); w.add(plat);
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(12.1, .13, 6, 6), new THREE.MeshBasicMaterial({ color: owner[s] ? 0x2f6db0 : 0x6a4d1d })); ring.rotation.x = Math.PI / 2; ring.position.set(p.x, .6, p.z); w.add(ring);
+      const plat = new THREE.Mesh(new THREE.CylinderGeometry(11.5, 12, 1, 6), mat(0x1f1712, 0x0e0907, .4, .6)); plat.position.copy(p); w.add(plat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(12.1, .13, 6, 6), new THREE.MeshBasicMaterial({ color: owner[s] ? 0xc2410c : 0x6a4d1d })); ring.rotation.x = Math.PI / 2; ring.position.set(p.x, .6, p.z); w.add(ring);
       const lb = label(s.replace(/_/g, " ") + (owner[s] ? `  [${owner[s].replace("_agent_", " ")}]` : "  [no defender]"), 1, owner[s] ? "#C8D8EE" : "#FFB84D"); lb.position.set(p.x * 1.2, 6.5, p.z * 1.2); w.add(lb);
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(0, 1, 0), V3(p.x, 1, p.z)]), new THREE.LineDashedMaterial({ color: 0x2a5d94, dashSize: 1.5, gapSize: 1 })); line.computeLineDistances(); w.add(line);
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(0, 1, 0), V3(p.x, 1, p.z)]), new THREE.LineDashedMaterial({ color: 0x8a4a2a, dashSize: 1.5, gapSize: 1 })); line.computeLineDistances(); w.add(line);
       this.packets.push({ from: V3(0, 1.4, 0), to: V3(p.x, 1.4, p.z), t: Math.random(), v: .12 + Math.random() * .1 });
       const hs = ep.hosts.filter(h => h.subnet === s), cols = Math.ceil(Math.sqrt(hs.length));
       hs.forEach((h, j) => {
         const srv = /server/.test(h.name), rt = /router/.test(h.name), hgt = srv ? 4.5 : rt ? 1.6 : 2.6;
-        const m = new THREE.Mesh(new THREE.BoxGeometry(srv ? 2.4 : 2, hgt, srv ? 2.4 : 2), mat(srv ? 0x8fa7c4 : rt ? 0x4a6d96 : 0x6c86a6, 0x000000, .5, .4));
+        const m = new THREE.Mesh(new THREE.BoxGeometry(srv ? 2.4 : 2, hgt, srv ? 2.4 : 2), mat(srv ? 0xb8aca0 : rt ? 0x8a6f5a : 0x9a8a7c, 0x000000, .5, .4));
         m.position.set(p.x + (j % cols - (cols - 1) / 2) * 3.7, .5 + hgt / 2, p.z + (Math.floor(j / cols) - (cols - 1) / 2) * 3.7); m.userData.name = h.name; w.add(m);
         const red = new THREE.Mesh(new THREE.ConeGeometry(.9, 1.8, 4), new THREE.MeshBasicMaterial({ color: 0xFF5364 })); red.position.set(m.position.x, m.position.y + hgt / 2 + 1.6, m.position.z); red.rotation.x = Math.PI; red.visible = false; w.add(red);
         const grn = new THREE.Mesh(new THREE.SphereGeometry(.45, 10, 10), new THREE.MeshBasicMaterial({ color: 0x39D98A })); grn.position.set(m.position.x + 1.3, m.position.y + hgt / 2 + .5, m.position.z + 1.3); grn.visible = false; w.add(grn); const gy = grn.position.y;
@@ -90,15 +90,15 @@ export class Network3D {
       });
     });
     const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.packets.length * 3), 3));
-    this.pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0x63E6FF, size: 1.1, transparent: true, opacity: .75 })); w.add(this.pts);
+    this.pts = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xFFA070, size: 1.1, transparent: true, opacity: .75 })); w.add(this.pts);
     AGENTS.forEach(a => {
       const ss = order.filter(s => owner[s] === a); if (!ss.length) return;
       const ma = ss.reduce((x, s) => x + ang[s], 0) / ss.length, b = V3(Math.cos(ma) * rad * .62, 0, Math.sin(ma) * rad * .62);
-      const tw = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.1, 12, 8), mat(0x1d4f8f, 0x0b2d5c, .6, .4)); tw.position.set(b.x, 6, b.z);
-      const top = new THREE.Mesh(new THREE.SphereGeometry(1.8, 16, 16), mat(0x438CFF, 0x1d6fd0)); top.position.set(b.x, 13, b.z);
-      const beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([top.position.clone(), top.position.clone()]), new THREE.LineBasicMaterial({ color: 0x32D5F5, transparent: true })); beam.visible = false;
-      const tag = label(a.replace("_agent_", " ").toUpperCase(), .7, "#63E6FF"); tag.position.set(b.x, 17, b.z); w.add(tw, top, beam, tag);
-      ss.forEach(s => w.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(b.x, .3, b.z), V3(this.subs[s].x, .3, this.subs[s].z)]), new THREE.LineBasicMaterial({ color: 0x438CFF, transparent: true, opacity: .3 }))));
+      const tw = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.1, 12, 8), mat(0xb8400f, 0x5a1d08, .6, .4)); tw.position.set(b.x, 6, b.z);
+      const top = new THREE.Mesh(new THREE.SphereGeometry(1.8, 16, 16), mat(0xF0501A, 0xc23a0a)); top.position.set(b.x, 13, b.z);
+      const beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([top.position.clone(), top.position.clone()]), new THREE.LineBasicMaterial({ color: 0xFF7A45, transparent: true })); beam.visible = false;
+      const tag = label(a.replace("_agent_", " ").toUpperCase(), .7, "#FFA070"); tag.position.set(b.x, 17, b.z); w.add(tw, top, beam, tag);
+      ss.forEach(s => w.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V3(b.x, .3, b.z), V3(this.subs[s].x, .3, this.subs[s].z)]), new THREE.LineBasicMaterial({ color: 0xF0501A, transparent: true, opacity: .3 }))));
       this.towers[a] = { top, beam, tw };
     });
     const sel = this.toolbar.querySelector("select"); sel.innerHTML = `<option value="">Focus subnet…</option>` + order.map(s => `<option>${s}</option>`).join("");

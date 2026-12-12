@@ -16,3 +16,4 @@ __pycache__/
 # ANTLR helper files (the generated Python files ARE committed)
 *.interp
 *.tokens
+tools/*.jar

@@ -26,6 +26,7 @@ export const ctx = {
 const PAGES = P.pages;
 $("nav").innerHTML = PAGES.map(p => `<a data-p="${p.id}" title="${p.title}" aria-label="${p.title}" tabindex="0" role="link"><svg viewBox="0 0 16 16">${p.icon}</svg>${p.title}</a>`).join("");
 $("nav").onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.target.closest("a")?.click(); } };
+$("nav").onclick = e => { const a = e.target.closest("a"); if (a) ctx.go(a.dataset.p); };
 
 let cleanup = [];
 function route() {

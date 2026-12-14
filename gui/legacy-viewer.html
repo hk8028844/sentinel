@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sentinel 3D: CC4 network replay</title>
+<style>
+:root{--bg:#05080f;--panel:rgba(12,20,34,.86);--line:#1d3350;--text:#d7e3f4;--dim:#7d92ad;--blue:#3d9bff;--red:#ff4a4a;--green:#3ddc84}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0}.p{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;backdrop-filter:blur(6px)}
+#top{top:12px;left:12px;width:300px}#top h1{margin:0 0 4px;font-size:17px;letter-spacing:.5px}#top h1 b{color:var(--blue)}
+.k{color:var(--dim)}.big{font-size:22px;font-weight:600}#score{display:flex;gap:18px;margin:8px 0}
+#legend{top:12px;right:12px;width:230px}#legend div{margin:3px 0}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
+#log{right:12px;bottom:84px;width:330px;max-height:38vh;overflow:auto;font:12px/1.5 Consolas,monospace}
+#bar{left:12px;right:12px;bottom:12px;display:flex;gap:10px;align-items:center}#bar input[type=range]{flex:1}
+button,select,label.btn{background:#13233b;color:var(--text);border:1px solid #2b4a72;border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit}
+#msg{top:50%;left:50%;transform:translate(-50%,-50%);width:440px;text-align:center}
+#tip{position:fixed;pointer-events:none;background:#0b1526;border:1px solid var(--line);padding:4px 8px;border-radius:6px;font-size:12px;display:none}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+</head><body>
+<canvas id="c"></canvas>
+<div class="p" id="top"><h1><b>SENTINEL</b> · CC4 replay</h1><div class="k" id="meta">No episode loaded</div>
+<div id="score"><div><div class="k">Step</div><div class="big" id="step">–</div></div>
+<div><div class="k">Team total</div><div class="big" id="total">–</div></div>
+<div><div class="k">This step</div><div class="big" id="rew">–</div></div></div>
+<div class="k">Rewards are penalties: higher (closer to 0) is better.</div>
+<div style="margin-top:6px"><span class="k">Red on</span> <b id="nred">0</b> <span class="k">hosts · green on</span> <b id="ngreen">0</b></div></div>
+<div class="p" id="legend"><b>Legend</b>
+<div><span class="dot" style="background:var(--blue)"></span>Blue defender tower (Sentinel)</div>
+<div><span class="dot" style="background:var(--red)"></span>Red attacker session</div>
+<div><span class="dot" style="background:var(--green)"></span>Green user session</div>
+<div class="k" style="margin-top:6px">Beam colour = action: cyan Analyse, gold Decoy, orange Remove, purple Restore, white Block/Allow. Drag to rotate, scroll to zoom, hover a host for its name.</div></div>
+<div class="p" id="log"></div>
+<div class="p" id="bar"><button id="play">▶ Play</button><select id="speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="10">10×</option></select>
+<input type="range" id="slider" min="0" max="0" value="0"><label class="btn">Open episode…<input type="file" id="file" accept=".json" hidden></label></div>
+<div class="p" id="msg">Loading <code>episodes/latest.json</code>…</div><div id="tip"></div>
+<script>
+const $=id=>document.getElementById(id);
+if(!window.THREE){$("msg").innerHTML="three.js could not load (no internet?). See gui/README.md for the offline copy.";throw 0}
+const R=new THREE.WebGLRenderer({canvas:$("c"),antialias:true});R.setPixelRatio(devicePixelRatio);
+const S=new THREE.Scene();S.background=new THREE.Color(0x05080f);S.fog=new THREE.Fog(0x05080f,120,260);
+const C=new THREE.PerspectiveCamera(50,1,.1,1000);C.position.set(0,70,110);
+const O=new THREE.OrbitControls(C,R.domElement);O.enableDamping=true;O.maxPolarAngle=1.45;O.autoRotate=true;O.autoRotateSpeed=.3;
+S.add(new THREE.AmbientLight(0x6688aa,.7));const L=new THREE.DirectionalLight(0xffffff,.8);L.position.set(30,80,40);S.add(L);
+const grid=new THREE.GridHelper(400,80,0x12304f,0x0b1a2c);grid.position.y=-.05;S.add(grid);
+function resize(){R.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()}addEventListener("resize",resize);resize();
+function label(text,size=1){const c=document.createElement("canvas"),x=c.getContext("2d");c.width=512;c.height=96;x.font="bold 40px Segoe UI";x.fillStyle="#bcd3ef";x.textAlign="center";x.fillText(text,256,60);
+ const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));s.scale.set(16*size,3*size,1);return s}
+const ACT={ANALYSE:0x37e0ff,DEPLOY_DECOY:0xffc83d,REMOVE:0xff8a3d,RESTORE:0xb86bff,BLOCK_TRAFFIC:0xffffff,ALLOW_TRAFFIC:0xffffff};
+let ep=null,hostObj={},drones={},world=new THREE.Group(),frame=0,playing=false,acc=0;S.add(world);
+function build(data){
+ S.remove(world);world=new THREE.Group();S.add(world);hostObj={};drones={};ep=data;
+ const sub=Object.fromEntries(data.hosts.map(h=>[h.name,h.subnet])),own={};
+ data.frames.forEach(f=>(f.blue||[]).forEach(b=>{if(b.target&&sub[b.target])(own[b.agent]=own[b.agent]||new Set()).add(sub[b.target])}));
+ const agents=[0,1,2,3,4].map(i=>"blue_agent_"+i),owner={};agents.forEach(a=>(own[a]||[]).forEach(s=>owner[s]=owner[s]||a));
+ const all=[...new Set(data.hosts.map(h=>h.subnet))].sort(),subs=[];agents.forEach(a=>all.filter(s=>owner[s]===a).forEach(s=>subs.push(s)));
+ all.filter(s=>!owner[s]).forEach(s=>subs.push(s));
+ const n=subs.length,rad=Math.max(42,n*6.5),pos={},ang={};
+ const core=new THREE.Mesh(new THREE.CylinderGeometry(4,5,6,8),new THREE.MeshStandardMaterial({color:0x1b3b63,emissive:0x0a2a50,metalness:.6,roughness:.3}));core.position.y=3;world.add(core);
+ const cl=label("core router",.7);cl.position.set(0,9,0);world.add(cl);
+ subs.forEach((s,i)=>{const a=i/n*Math.PI*2;ang[s]=a;const p=new THREE.Vector3(Math.cos(a)*rad,0,Math.sin(a)*rad);pos[s]=p;
+  const plat=new THREE.Mesh(new THREE.CylinderGeometry(11,11.5,1,6),new THREE.MeshStandardMaterial({color:0x0f2238,emissive:0x061224,metalness:.4,roughness:.6}));plat.position.copy(p);world.add(plat);
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(11.6,.12,6,6),new THREE.MeshBasicMaterial({color:0x2f6db0}));ring.rotation.x=Math.PI/2;ring.position.set(p.x,.6,p.z);world.add(ring);
+  const lb=label(s.replace(/_/g," ")+(owner[s]?"  ["+owner[s].replace("_agent_"," ")+"]":"  [no defender]"));lb.position.set(p.x*1.18,6,p.z*1.18);world.add(lb);
+  const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,1,0),new THREE.Vector3(p.x,1,p.z)]);
+  world.add(new THREE.Line(g,new THREE.LineDashedMaterial({color:0x2a5d94,dashSize:1.5,gapSize:1})).computeLineDistances());
+  const hs=data.hosts.filter(h=>h.subnet===s),cols=Math.ceil(Math.sqrt(hs.length));
+  hs.forEach((h,j)=>{const server=/server/.test(h.name),hgt=server?4.5:2.6;
+   const m=new THREE.Mesh(new THREE.BoxGeometry(server?2.4:2,hgt,server?2.4:2),new THREE.MeshStandardMaterial({color:server?0x8fa7c4:0x6c86a6,metalness:.5,roughness:.4,emissive:0}));
+   m.position.set(p.x+(j%cols-(cols-1)/2)*3.6,.5+hgt/2,p.z+(Math.floor(j/cols)-(cols-1)/2)*3.6);m.userData.name=h.name;world.add(m);
+   const red=new THREE.Mesh(new THREE.ConeGeometry(.9,1.8,4),new THREE.MeshBasicMaterial({color:0xff4a4a}));red.position.set(m.position.x,m.position.y+hgt/2+1.6,m.position.z);red.rotation.x=Math.PI;red.visible=false;world.add(red);
+   const grn=new THREE.Mesh(new THREE.SphereGeometry(.45,10,10),new THREE.MeshBasicMaterial({color:0x3ddc84}));grn.position.set(m.position.x+1.3,m.position.y+hgt/2+.5,m.position.z+1.3);grn.visible=false;world.add(grn);
+   hostObj[h.name]={m,red,grn}});});
+ agents.forEach((a,i)=>{const ss=subs.filter(s=>owner[s]===a);if(!ss.length)return;
+  const ma=ss.reduce((x,s)=>x+ang[s],0)/ss.length,base=new THREE.Vector3(Math.cos(ma)*rad*.62,0,Math.sin(ma)*rad*.62);
+  const tw=new THREE.Mesh(new THREE.CylinderGeometry(1.2,2,12,8),new THREE.MeshStandardMaterial({color:0x1d4f8f,emissive:0x0b2d5c,metalness:.6}));tw.position.set(base.x,6,base.z);
+  const top=new THREE.Mesh(new THREE.SphereGeometry(1.8,16,16),new THREE.MeshStandardMaterial({color:0x3d9bff,emissive:0x1d6fd0}));top.position.set(base.x,13,base.z);
+  const beam=new THREE.Line(new THREE.BufferGeometry().setFromPoints([top.position,top.position]),new THREE.LineBasicMaterial({color:0x37e0ff}));beam.visible=false;
+  const tag=label(a.replace("_agent_"," "),.6);tag.position.set(base.x,16.5,base.z);world.add(tw,top,beam,tag);drones[a]={top,beam};
+  ss.forEach(s=>{const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(base.x,.3,base.z),new THREE.Vector3(pos[s].x,.3,pos[s].z)]);world.add(new THREE.Line(g,new THREE.LineBasicMaterial({color:0x3d9bff,transparent:true,opacity:.35})))})});
+ $("legend").querySelector("#own")?.remove();const od=document.createElement("div");od.id="own";od.className="k";od.style.marginTop="6px";
+ od.innerHTML="<b style='color:#d7e3f4'>Who guards what (from the recorded actions)</b><br>"+agents.map(a=>`${a.replace("_agent_"," ")}: ${[...(own[a]||[])].join(", ")||"no actions"}`).join("<br>")+(all.some(s=>!owner[s])?"<br>no defender: "+all.filter(s=>!owner[s]).join(", "):"");
+ $("legend").appendChild(od);
+ $("slider").max=data.frames.length-1;$("meta").textContent=`policy: ${data.policy} · seed ${data.seed} · ${data.frames.length} steps · ${data.hosts.length} hosts`;
+ $("msg").style.display=data.state_available?"none":"block";if(!data.state_available)$("msg").textContent="This file has no red/green positions (simulator state not readable). Blue actions are still shown.";
+ show(0)}
+function show(t){if(!ep)return;frame=t;const f=ep.frames[t];$("slider").value=t;$("step").textContent=t;$("total").textContent=f.total.toFixed(0);$("rew").textContent=f.reward.toFixed(0);
+ const red=new Set(f.red||[]),grn=new Set(f.green||[]);$("nred").textContent=red.size;$("ngreen").textContent=grn.size;
+ for(const[n,o]of Object.entries(hostObj)){o.red.visible=red.has(n);o.grn.visible=grn.has(n);o.m.material.emissive.setHex(red.has(n)?0x5a0000:0)}
+ const lines=[];for(const[a,dr]of Object.entries(drones)){const b=(f.blue||[]).find(x=>x.agent===a),o=b&&b.target&&hostObj[b.target];
+  if(o&&ACT[b.action]!==undefined){dr.beam.geometry.setFromPoints([dr.top.position.clone(),o.m.position.clone().add(new THREE.Vector3(0,1.5,0))]);dr.beam.material.color.setHex(ACT[b.action]);dr.beam.visible=true;lines.push(`<span style="color:#3d9bff">${a.replace("_agent","")}</span> ${b.action} ${b.target}`)}
+  else dr.beam.visible=false}
+ if(lines.length)$("log").innerHTML=`<b>step ${t}</b><br>`+lines.join("<br>")+"<hr style='border-color:#1d3350'>"+$("log").innerHTML.slice(0,4000)}
+$("slider").oninput=e=>{show(+e.target.value)};$("play").onclick=()=>{playing=!playing;$("play").textContent=playing?"❚❚ Pause":"▶ Play";O.autoRotate=!playing};
+$("file").onchange=e=>{const r=new FileReader();r.onload=()=>{$("log").innerHTML="";build(JSON.parse(r.result))};r.readAsText(e.target.files[0])};
+fetch("episodes/latest.json").then(r=>r.json()).then(build).catch(()=>{$("msg").innerHTML="Click <b>Open episode…</b> and choose a file from <code>gui/episodes</code>, or start the page with <code>python -m http.server</code> (see gui/README.md)."});
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();addEventListener("mousemove",e=>{mouse.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(mouse,C);
+ const hit=ray.intersectObjects(Object.values(hostObj).map(o=>o.m))[0],tip=$("tip");if(hit){tip.style.display="block";tip.style.left=e.clientX+12+"px";tip.style.top=e.clientY+12+"px";tip.textContent=hit.object.userData.name}else tip.style.display="none"});
+const clock=new THREE.Clock();(function loop(){requestAnimationFrame(loop);const dt=clock.getDelta(),time=clock.elapsedTime;
+ if(playing&&ep){acc+=dt*+$("speed").value;if(acc>=1){acc=0;if(frame<ep.frames.length-1)show(frame+1);else $("play").click()}}
+ for(const o of Object.values(hostObj)){if(o.red.visible){o.red.position.y+=Math.sin(time*4)*.01;o.red.rotation.y+=dt*3}}
+ O.update();R.render(S,C)})();
+</script></body></html>

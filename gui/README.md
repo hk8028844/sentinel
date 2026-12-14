@@ -9,8 +9,8 @@ Start (live runs need CybORG, so use the CybORG Python):
     -> http://127.0.0.1:8000
 
 With any other Python 3.10+ (antlr4 installed) it still opens saved episodes and validates policies.
-The page needs internet once per load for the Three.js CDN files; without WebGL the 3D view shows a
-notice and every other page still works.
+Three.js r128 (MIT) and the Inter / JetBrains Mono fonts (OFL) are bundled in gui/js/vendor and gui/fonts,
+so the GUI works offline. Without WebGL the 3D view shows a notice and every other page still works.
 
 Pages: Command Centre, Live Simulation (policy/seed/length/workers, progress, saved episodes),
 3D Network, Defender Agents, Policy Studio (real ANTLR validation), Analytics & Evaluation,

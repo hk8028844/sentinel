@@ -840,48 +840,8 @@ main {
     }
 }
 
-:root {
-    --tx3: #7F91AB
-}
-
-html,
-body {
-    font-size: 14px
-}
-
-.kpis {
-    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr))
-}
-
-.kpi span {
-    font-size: 12px
-}
-
-:focus-visible {
-    outline: 2px solid var(--cyan);
-    outline-offset: 2px
-}
-
-.editor textarea:focus-visible {
-    outline: 0
-}
-
-.editor:focus-within {
-    border-color: var(--cyan)
-}
-
-main {
-    height: 100vh;
-    height: 100dvh
-}
-
-:root{--bg:#0D0B09;--bg2:#15120E;--panel:#1D1812;--elev:#271F16;--line:#41352A;
---blue:#F59E0B;--cyan:#FBBF24;--cyan2:#FCD34D;--tx:#F5EFE6;--tx2:#B8A890;--tx3:#968670}
-.stage{background:#080605}
-.editor{background:#0E0B08}
-
-@font-face{font-family:"Inter";src:url("../fonts/Inter-VariableFont.ttf") format("truetype");font-weight:100 900;font-display:swap}
-@font-face{font-family:"JetBrains Mono";src:url("../fonts/JetBrainsMono-VariableFont.ttf") format("truetype");font-weight:100 800;font-display:swap}
+@font-face{font-family:"Inter";src:url("../fonts/Inter-latin-wght.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"JetBrains Mono";src:url("../fonts/JetBrainsMono-latin-wght.woff2") format("woff2");font-weight:100 800;font-display:swap}
 :root{--sans:Inter,"Segoe UI",system-ui,sans-serif;--head:Inter,"Segoe UI",system-ui,sans-serif;--mono:"JetBrains Mono",Consolas,monospace}
 
 /* ---- Orange command-centre theme ---- */

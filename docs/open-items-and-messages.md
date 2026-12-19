@@ -8,10 +8,10 @@
 | Armaghan's "19 rules" | Armaghan | Send message 2. Main holds one rules file with 10 rules. Keep one canonical policy file. |
 | `revert-24-feature/audit-log` branch | Ahmed, Armaghan | Send message 3. Main still has the audit log; do not merge a revert by accident. |
 | Assignment 2 report (Word) | Armaghan | Open `Assign2_corrected.docx`; check that the grammar and policy text boxes are not cut off; check reference [4] against the Wiley page. |
-| Graphical interface (FR-27) | Team | Required by the instructor for the presentation. Next build. |
+| Graphical interface (FR-27) | Team | Built and merged into main. Update SRS and UML to v0.7 (`docs/v0.7-changes.md`). |
 | Presentation date and format | Instructor | Ask in message 1. |
 
-Done: SRS and UML v0.6 (`docs/Sentinel_SRS_v0.6.pdf`, `docs/Sentinel_UML_v0.6.pdf`); messaging
+Done: graphical interface (merged), Phase 3 report (`docs/phase3-report.md`), SRS and UML v0.6 (`docs/Sentinel_SRS_v0.6.pdf`, `docs/Sentinel_UML_v0.6.pdf`); messaging
 checked on the real simulator (seeds 1234, 1, 2: talking = silent, 2495 messages each).
 
 ## Message 1: instructor

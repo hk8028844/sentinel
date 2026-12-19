@@ -86,10 +86,26 @@ exploration script. The same seed gives the same history and the same audit log 
 10 seeds, one scenario, first-guess thresholds. The rules clearly beat doing nothing; we do not
 claim they are optimal.
 
+**What does the GUI do, and does it use the real code?**
+Yes. A small Python server (`src/sentinel/gui_api/`) starts the real `EpisodeRunner` in a
+background thread, so the page stays responsive. It validates policies with the real parser. Saved
+episodes open without CybORG. Say the limits: no cancel button, no "which rule fired", and the
+red and green positions in 3D come from the simulator's hidden state, not from what the defenders see.
+
+**How is the GUI thread-safe?**
+One lock guards the job dictionary. The page reads a copy (`snapshot()`), and a second run is
+refused while one is running.
+
+**Where is your concurrency proof?**
+`docs/phase3-report.md`, section 3: immutable data, one policy per defender (confinement), locks on
+the shared classes, and the simulator touched only by the main thread.
+
 ## Commands to have ready for a demo
 
-    python -m pytest                       (all tests, expect 1972 passed)
+    python -m pytest                       (all tests, expect 2012 passed)
     python -m pytest tests/test_policy_rules.py -v   (one test per rule)
     <CybORG venv>\Scripts\python.exe scripts\run_evaluation.py     (the results table, about 10 minutes)
     python -m sentinel --policy policies/defender_rules.sentinel --seed 1234 --steps 30 --workers 4
                                            (one short episode, in the CybORG environment)
+    <CybORG venv>\Scripts\python.exe scripts\serve_gui.py     (the GUI at http://127.0.0.1:8000)
+

@@ -3,7 +3,7 @@
 export const AGENTS = [0, 1, 2, 3, 4].map(i => "blue_agent_" + i);
 export const BUSY = "defender busy";
 export const REPLACED = "not usable";
-export const ACTION_COLOR = { ANALYSE: 0x32D5F5, DEPLOY_DECOY: 0xFFB84D, REMOVE: 0xFF8A3D, RESTORE: 0xA78BFA, BLOCK_TRAFFIC: 0xFFFFFF, ALLOW_TRAFFIC: 0x9CC4FF };
+export const ACTION_COLOR = { ANALYSE: 0x32D5F5, DEPLOY_DECOY: 0xFFB84D, REMOVE: 0xFF4DA6, RESTORE: 0xA78BFA, BLOCK_TRAFFIC: 0xFFFFFF, ALLOW_TRAFFIC: 0x9CC4FF };
 export const ACTION_LABEL = { ANALYSE: "Analyse", DEPLOY_DECOY: "DeployDecoy", REMOVE: "Remove", RESTORE: "Restore", BLOCK_TRAFFIC: "BlockTraffic", ALLOW_TRAFFIC: "AllowTraffic", SLEEP: "Sleep" };
 
 export function normalise(ep) {

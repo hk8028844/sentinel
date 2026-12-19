@@ -81,9 +81,16 @@ per seed and the experiment on rules 8 and 9 are in `evaluation_results.md`.
   own message block, and the 10 rules do not read them. So messages do not change any score yet.
   `SharingPolicy` shows the channel works; using the messages in decisions is future work.
 - `AttackPathFinder` is built and tested but not used by the engine.
-- No GUI yet. The instructor now requires one for the presentation; it is SRS v0.6 FR-27
-  (planned). The command line (`python -m sentinel`) prints a
-  `RunReport` for one episode, and `EvaluationReport` prints the multi-seed tables (FR-23).
+- The GUI (SRS v0.6 FR-27) now exists: a local web app in `gui/` with a small Python server in
+  `src/sentinel/gui_api/` (start it with `scripts/serve_gui.py`, see `gui/README.md`). It starts real
+  runs through `EpisodeRunner` in a background thread, replays episodes in 3D, shows the five defenders
+  and the audit log, validates policies with the real parser and charts the evaluation. Its limits:
+  a running episode cannot be cancelled (CybORG cannot be stopped safely); the engine does not record
+  which rule fired, so Policy Studio cannot highlight one; red and green positions in 3D are the
+  simulator's hidden state (god view), not what the defenders see; the 10-seed evaluation chart shows
+  the recorded results from `docs/evaluation_results.md`, not a live run. The command line
+  (`python -m sentinel`) prints a `RunReport` for one episode, and `EvaluationReport` prints the
+  multi-seed tables (FR-23).
 - Rules 8 and 9 (block, allow) never fire because rules 5 and 7 catch flagged hosts first.
   Moving them earlier made the score worse, so the policy file was left unchanged.
 - Rule thresholds (3 ports, more than 5 connections, 2 flagged hosts) are first guesses.

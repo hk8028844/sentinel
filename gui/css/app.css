@@ -443,7 +443,7 @@ input[type=range] {
 }
 
 .c-REMOVE {
-    color: var(--orange)
+    color: #FF4DA6
 }
 
 .c-RESTORE {
@@ -870,3 +870,9 @@ tr.sel td{background:#3A1A0E}
 .c-ANALYSE{color:#6CC4F0}
 .pill.run{color:var(--cyan);border-color:#7A3A1D}
 
+
+/* layout fixes: nothing may be wider than its column (removes the stray horizontal scrollbar) */
+.grid2>*,.col>*{min-width:0}
+.stage{min-width:0;max-width:100%;overflow:hidden}
+.stage canvas{width:100%!important;height:100%!important}
+#page{overflow-x:hidden}

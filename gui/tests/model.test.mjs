@@ -58,4 +58,7 @@ const list = [{ policy: "sleep", seed: 1234, steps: 500, file: "s.json" }];
 assert.ok(pairWithSleep(list, { seed: 1234, steps: 500 }));
 assert.equal(pairWithSleep(list, { seed: 1234, steps: 100 }), null);
 assert.equal(pairWithSleep(list, { seed: 7, steps: 500 }), null);
+import { ACTION_COLOR } from "../js/model.js";
+assert.equal(new Set(Object.values(ACTION_COLOR)).size, Object.keys(ACTION_COLOR).length, "every action needs its own colour");
+assert.notEqual(ACTION_COLOR.REMOVE, 0xF0501A); assert.notEqual(ACTION_COLOR.REMOVE, 0xFF7A45); // not the defender-tower orange
 console.log("model tests passed");

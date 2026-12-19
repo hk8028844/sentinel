@@ -1,6 +1,6 @@
 import { AGENTS, counts, agentState, describe, auditRows, ACTION_LABEL } from "../model.js";
 import { NOEP, esc, fmt } from "./util.js";
-const COL = { ANALYSE: "#32D5F5", DEPLOY_DECOY: "#FFB84D", REMOVE: "#FF8A3D", RESTORE: "#A78BFA", BLOCK_TRAFFIC: "#fff", ALLOW_TRAFFIC: "#9CC4FF", SLEEP: "#1a2a40" };
+const COL = { ANALYSE: "#32D5F5", DEPLOY_DECOY: "#FFB84D", REMOVE: "#FF4DA6", RESTORE: "#A78BFA", BLOCK_TRAFFIC: "#fff", ALLOW_TRAFFIC: "#9CC4FF", SLEEP: "#1a2a40" };
 export default {
   id: "agents", title: "Defender Agents", icon: '<path d="M8 2 3 4v4c0 3 2 5 5 6 3-1 5-3 5-6V4z"/>',
   render(el, ctx, sub) {

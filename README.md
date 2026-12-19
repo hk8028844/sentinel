@@ -108,3 +108,11 @@ exactly the same as silent ones. The numbers are in `docs/evaluation_results.md`
 - `docs/little-language-writeup.md`: the Assignment 2 write-up.
 
 See `docs/bug-log.md`, `docs/test-partitions.md` and `docs/uml-update.md`.
+
+## GUI (3D command centre)
+
+Start it with the CybORG Python so live runs work (saved episodes open with any Python that has antlr4):
+
+    D:\Coding\SC_Project\cage-challenge-4\venv\Scripts\python.exe scripts\serve_gui.py
+
+Then open http://127.0.0.1:8000. Pages, limits and tests are described in `gui/README.md`.
